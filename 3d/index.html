@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>GRID DODGE 3D 試作</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #03070f; color: #dff4ff; font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif; overflow: hidden; overscroll-behavior: none; }
+    #c { position: fixed; inset: 0; width: 100%; height: 100dvh; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    #hud { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; pointer-events: none; font-variant-numeric: tabular-nums; }
+    .pill { background: rgba(5, 14, 28, .72); border: 1px solid rgba(53, 224, 255, .35); border-radius: 999px; padding: 6px 12px; font-size: 15px; white-space: nowrap; }
+    .pill b { color: #fff; }
+    #mute { pointer-events: auto; cursor: pointer; color: inherit; font: inherit; }
+    #ver { position: fixed; left: 10px; bottom: calc(env(safe-area-inset-bottom) + 6px); font-size: 11px; color: rgba(223, 244, 255, .45); pointer-events: none; }
+    #flash { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px 30px rgba(255, 45, 85, .0); transition: box-shadow .4s; }
+    #flash.on { box-shadow: inset 0 0 120px 30px rgba(255, 45, 85, .55); transition: none; }
+    #joy { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(127, 232, 255, .35); background: rgba(53, 224, 255, .06); pointer-events: none; display: none; }
+    #joy i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(127, 232, 255, .45); box-shadow: 0 0 18px rgba(127, 232, 255, .6); }
+    .card { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(2, 6, 14, .62); }
+    .card[hidden] { display: none; }
+    .card > div { width: min(440px, 100%); max-height: 100%; overflow: auto; background: rgba(8, 18, 34, .94); border: 1px solid rgba(53, 224, 255, .4); border-radius: 16px; padding: 20px 20px 18px; box-shadow: 0 0 40px rgba(53, 224, 255, .15); }
+    .card h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: .04em; color: #fff; }
+    .card .sub { margin: 0 0 14px; color: #8fd8f0; font-size: 14px; }
+    .card ul { margin: 0 0 16px; padding: 0; list-style: none; display: grid; gap: 8px; }
+    .card li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; font-size: 15px; line-height: 1.45; }
+    .card li canvas { width: 34px; height: 34px; border-radius: 6px; background: #0b1626; }
+    .card p { margin: 0 0 14px; font-size: 15px; line-height: 1.55; }
+    .card button { width: 100%; min-height: 48px; border: 0; border-radius: 12px; background: #35e0ff; color: #03111f; font: 700 17px/1 inherit; font-family: inherit; cursor: pointer; }
+    .card button:active { transform: scale(.98); }
+    .card .big { font-size: 30px; font-weight: 800; color: #fff; margin: 4px 0 2px; }
+    .keys { color: #8fd8f0; font-size: 13px; margin: -4px 0 14px; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="hud"><span class="pill">出口まで <b id="left">20</b> マス</span><span class="pill">当たった <b id="hits">0</b></span><button class="pill" id="mute" type="button">音 入</button></div>
+  <div id="flash"></div>
+  <div id="joy"><i></i></div>
+  <div id="ver">GRID DODGE 3D 試作 v1</div>
+
+  <div class="card" id="start"><div>
+    <h1>GRID DODGE</h1>
+    <p class="sub">3D の試作：奥の出口まで、6 方向から来る弾をよける</p>
+    <ul id="legend"></ul>
+    <p class="keys">動かす：画面をなぞる（スマホ）／矢印キー・WASD（PC）</p>
+    <button id="go" type="button">はじめる</button>
+  </div></div>
+
+  <div class="card" id="clear" hidden><div>
+    <h1>出口に着いた</h1>
+    <p class="big" id="result"></p>
+    <p id="detail"></p>
+    <button id="again" type="button">もう一度</button>
+  </div></div>
+
+  <script type="module" src="../proto3d/main.js"></script>
+</body>
+</html>
