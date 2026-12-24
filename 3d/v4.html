@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>GRID DODGE 3D 試作 v4</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #03070f; color: #eaf3ff; font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif; overflow: hidden; overscroll-behavior: none; }
+    #c { position: fixed; inset: 0; width: 100%; height: 100dvh; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    #hud { position: fixed; top: 0; left: 0; right: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 10px) 14px 0; z-index: 3; pointer-events: none; }
+    #hp { display: flex; gap: 7px; } #hp i { width: 18px; height: 18px; border-radius: 50%; background: #ff5f6d; } #hp i.off { background: none; border: 2px solid #55657c; }
+    #goal { padding: 7px 14px; border-radius: 10px; background: rgba(5, 14, 28, .78); border: 1px solid #2c6b4c; font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; } #goal b { color: #7dffb4; font-size: 18px; } #goal.open { background: #0f5a35; border-color: #3ef08a; font-weight: 700; }
+    #menu { justify-self: end; min-width: 60px; min-height: 44px; border: 1px solid #3d566e; border-radius: 10px; background: rgba(5, 14, 28, .6); color: inherit; font: inherit; font-size: 14px; cursor: pointer; pointer-events: auto; }
+    #edge { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; } .arr { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; display: none; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); } .arr.on { display: block; } .arr.warn { background: #ff9a3d; opacity: .75; } .arr.danger { background: #ff6a2a; } .arr.goal { background: #3ef08a; } .arr.low { background: #ffd21f; } .arr.high { background: #b48aff; }
+    #cue { position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; display: none; --c: #ffd21f; } #cue.on { display: block; } #cue.high { --c: #b48aff; } #cue i { position: absolute; left: -23px; top: -46px; width: 46px; height: 46px; border-radius: 50%; background: rgba(5, 12, 24, .82); border: 3px solid var(--c); } #cue i::before { content: ""; position: absolute; left: 10px; top: 9px; width: 20px; height: 22px; background: var(--c); clip-path: polygon(50% 0, 100% 52%, 68% 52%, 68% 100%, 32% 100%, 32% 52%, 0 52%); } #cue.high i::before { transform: rotate(180deg); } #cue u { position: absolute; left: -23px; top: -46px; width: 46px; height: 46px; border-radius: 50%; border: 3px solid var(--c); transform: scale(var(--k, 1)); opacity: .8; } #cue.now i { background: var(--c); } #cue.now i::before { background: #0a1220; } #cue.ok { --c: #3ef08a; } #cue b { position: absolute; top: -98px; left: -60px; width: 120px; text-align: center; font-size: 17px; color: var(--c); text-shadow: 0 0 5px #03070f, 0 1px 6px #03070f; }
+    #pad { position: fixed; right: calc(env(safe-area-inset-right) + 14px); bottom: calc(env(safe-area-inset-bottom) + 18px); z-index: 3; display: none; gap: 12px; } #pad button { width: 78px; height: 78px; border-radius: 50%; border: 2px solid; font: 700 14px/1.2 system-ui, "Yu Gothic UI", sans-serif; background: rgba(5, 14, 28, .62); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } #jump { color: #ffd21f; border-color: #ffd21f; margin-bottom: 46px; } #duck { color: #c4a5ff; border-color: #b48aff; order: -1; } #pad button:active { background: rgba(255, 255, 255, .25); } @media (pointer: coarse) { #pad { display: flex; align-items: flex-end; } }
+    #banner { position: fixed; left: 0; right: 0; top: 19%; text-align: center; font-size: clamp(20px, 5.4vw, 34px); font-weight: 800; line-height: 1.4; padding: 0 16px; text-wrap: balance; word-break: auto-phrase; opacity: 0; pointer-events: none; z-index: 3; text-shadow: 0 0 6px #03070f, 0 2px 14px #03070f; } #banner small { display: block; font-size: .56em; font-weight: 600; color: #7dffb4; } #banner.on { animation: bn 3.2s both; } @keyframes bn { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
+    #joy { position: fixed; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 2px solid rgba(160, 200, 230, .5); background: rgba(120, 170, 210, .1); pointer-events: none; z-index: 2; display: none; } #joy.on { display: block; } #joy i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(200, 225, 245, .7); }
+    #flash { position: fixed; inset: 0; pointer-events: none; z-index: 4; box-shadow: inset 0 0 110px 26px rgba(255, 60, 80, 0); transition: box-shadow .45s; } #flash.hit { box-shadow: inset 0 0 110px 26px rgba(255, 60, 80, .7); transition: none; }
+    .card { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(3, 7, 14, .66); } .card[hidden] { display: none; }
+    .card > div { width: min(420px, 100%); max-height: 100%; overflow: auto; background: #0b1828; border: 1px solid #35506a; border-radius: 14px; padding: 22px; } .card h1 { margin: 0 0 14px; font-size: 26px; } .card p { margin: 0 0 12px; font-size: 15px; line-height: 1.6; }
+    .card dl { display: grid; grid-template-columns: 4.2em 1fr; gap: 8px 10px; margin: 0 0 18px; font-size: 15px; line-height: 1.5; } .card dt { color: #9fb6cf; } .card dd { margin: 0; } .g { color: #7dffb4; font-weight: 700; } .o { color: #ffb066; font-weight: 700; } .y { color: #ffd84a; font-weight: 700; } .v { color: #c4a5ff; font-weight: 700; } .list { display: grid; gap: 4px; }
+    .card button { width: 100%; min-height: 50px; border: 0; border-radius: 10px; background: #3fc8ff; color: #04121e; font: 700 17px/1 system-ui, "Yu Gothic UI", sans-serif; cursor: pointer; } .card button:disabled { background: #2a4256; color: #a9bdd4; cursor: default; } .card button + button { margin-top: 10px; background: none; border: 1px solid #4a6a86; color: #eaf3ff; }
+    .opt { display: grid; grid-template-columns: 5.6em repeat(3, 1fr); gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: #a9bdd4; } .card .opt button { min-height: 44px; margin: 0; background: none; border: 1px solid #4a6a86; color: #a9bdd4; font-size: 14px; font-weight: 500; } .card .opt button[aria-pressed="true"] { border: 2px solid #3fc8ff; background: #12344a; color: #fff; font-weight: 700; }
+    .card button:focus-visible, #menu:focus-visible { outline: 3px solid #fff; outline-offset: 2px; } .touch { display: none; } @media (pointer: coarse) { .touch { display: block; } .mouse { display: none; } }
+    @media (max-height: 500px) { .card > div { width: min(560px, 100%); padding: 14px 20px; } .card h1 { font-size: 20px; margin-bottom: 8px; } .card dl { gap: 4px 10px; margin-bottom: 10px; font-size: 14px; } .card button { min-height: 44px; } }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <header id="hud"><div id="hp" role="img"></div><div id="goal"></div><button id="menu" type="button">止める</button></header>
+  <div id="edge"></div><div id="banner"></div><div id="joy"><i></i></div><div id="flash"></div>
+  <div id="cue"><u></u><i></i><b></b></div><div id="pad"><button id="jump" type="button">ジャンプ</button><button id="duck" type="button">しゃがむ</button></div>
+  <div class="card" id="title"><div>
+    <h1>GRID DODGE</h1>
+    <dl>
+      <dt>する事</dt><dd><span class="g">緑の目標</span>を全部こなすと出口が開き、次の面へ進む（4 面）</dd>
+      <dt>よける</dt><dd><span class="list"><span><span class="o">ドリル・ハンマー・槍</span>：床の印から離れる</span><span><span class="y">低い棒（黄）</span>：ジャンプで越える</span><span><span class="v">高い棒（紫）</span>：しゃがんでくぐる</span></span></dd>
+      <dt class="mouse">操作</dt><dd class="mouse"><span class="list"><span>歩く：WASD・矢印キー</span><span>見回す：マウス（360 度）</span><span>ジャンプ：Space</span><span>しゃがむ：Shift を押したまま（C・右クリックでも）</span></span></dd>
+      <dt class="touch">操作</dt><dd class="touch"><span class="list"><span>歩く：画面の左半分をなぞる</span><span>見回す：右半分をなぞる（360 度）</span><span>ジャンプ・しゃがむ：右下のボタン</span></span></dd>
+    </dl>
+    <button id="go" type="button" disabled>読み込み中</button>
+  </div></div>
+  <div class="card" id="pause" hidden><div>
+    <h1>止めています</h1>
+    <div class="opt"><span>視点の速さ</span><button type="button" data-sens="0.6">遅い</button><button type="button" data-sens="1">ふつう</button><button type="button" data-sens="1.6">速い</button></div>
+    <button id="resume" type="button">続ける</button><button id="redo" type="button">この面を最初から</button><button id="mute" type="button">音：入</button>
+  </div></div>
+  <div class="card" id="over" hidden><div><h1>3 回当たった</h1><p class="list" id="overD"></p><button id="retry" type="button">この面をもう一度</button></div></div>
+  <div class="card" id="end" hidden><div><h1>4 面クリア</h1><p class="list" id="endD"></p><button id="again" type="button">最初から遊ぶ</button></div></div>
+  <script type="module" src="../proto3d/v4/main.js"></script>
+</body>
+</html>
