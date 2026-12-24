@@ -1,0 +1,119 @@
+# 障害物・ロボット・床の形。流し方：GD_TEX=<写真の置き場> GD_OUT=<書き出し先> blender -b --factory-startup -P scripts/models/models.py -- drill saw …
+import sys, os, math; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from kit import *
+C, SN, S = math.cos, math.sin, 2.4
+def helix(p, turns, r0, r1, y0, y1, phase, mat, th=.05, dep=.2, n=44):   # 円すいに巻き付く刃。高さ 1.15 の軸のまわり、先（-Y）へ細る
+    R = []
+    for k in range(n + 1):
+        u = k / n; a = phase + turns * 2 * pi * u; y = y0 + (y1 - y0) * u; r = r0 + (r1 - r0) * u; d = dep * min(1, (1 - u) * 5 + .25) * min(1, u * 8 + .3); q = lambda rr, dy: (rr * C(a), y + dy, 1.15 + rr * SN(a)); R.append([q(r - .06, -th), q(r + d, -th * .25), q(r + d, th * .25), q(r - .06, th)])
+    p.loft(R, mat)
+def drill():   # 向かってくる掘削機：回る先（drill_head）と、押す胴（drill_body）
+    A = (0, 0, 1.15); h = Part("drill_head", A); M = at(*A, ax="-y"); h.lathe([(.8, -.25), (.86, -.15), (.86, 0), (.74, .06), (.6, .42), (.42, .8), (.2, 1.16), (.05, 1.36), (.012, 1.42)], "dark", M, 32)
+    for q in range(3): helix(h, 1.15, .74, .05, -.02, -1.36, q * 2 * pi / 3, "steel")
+    for q in range(3):
+        for k in range(9): u = .04 + k * .095; a = q * 2 * pi / 3 + 1.15 * 2 * pi * u; r = .74 + (.05 - .74) * u + .17; h.box(.13, .1, .2, "steel", Matrix.Translation(A) @ Matrix.Rotation(-a, 4, "Y") @ at(r, -.02 - 1.34 * u, 0, ax="x", rz=-.5), .02, .35)   # 刃の上の歯
+    for k in range(18): h.box(.17, .2, .24, "steel", Matrix.Translation(A) @ Matrix.Rotation(2 * pi * k / 18, 4, "Y") @ at(.9, .08, 0, ax="x", rz=-.45), .025, .4)   # 根元の輪の歯
+    b = Part("drill_body"); B = at(0, .3, 1.15, ax="y"); b.lathe([(.7, -.02), (.78, .04), (.78, .16), (.66, .2), (.66, .82), (.8, .88), (.8, 1.02), (.6, 1.1), (.5, 1.3), (.3, 1.32)], "dark", B, 32); b.bolts(14, .72, "steel", at(0, 1.18, 1.15, ax="-y") @ Matrix.Translation((0, 0, .31 - .0)))
+    b.lathe([(.7, .3), (.74, .33), (.74, .44), (.7, .47)], "hazard", B, 32); b.lathe([(.7, .6), (.74, .63), (.74, .72), (.7, .75)], "orange", B, 32)
+    for k in range(4):   # 4 枚の橇（外側に色）と油圧の筒
+        R = Matrix.Translation(A) @ Matrix.Rotation(pi / 4 + k * pi / 2, 4, "Y"); b.prism([(-.02, .32), (.12, .32), (.34, .62), (.34, 1.3), (.2, 1.42), (-.02, 1.3)], .12, "orange", R @ Matrix.Translation((.66, 0, 0))); b.box(.07, .62, .2, "dark", R @ at(1.02, .98, 0), .02)
+        Q = Matrix.Translation(A) @ Matrix.Rotation(k * pi / 2, 4, "Y"); b.cyl(.075, .5, "dark", Q @ at(.8, .5, 0, ax="y"), 12, .015); b.cyl(.04, .4, "steel", Q @ at(.8, .16, 0, ax="y"), 10)
+    g = Part("drill_body__glow"); g.lathe([(.44, 1.31), (.4, 1.34), (.22, 1.34)], "glow", B, 24); g.lathe([(.672, .52), (.7, .53), (.7, .56), (.672, .57)], "glow", B, 32, False)
+    finish("drill", [h, b], [g])
+def hatch():   # 発射口：枠と、左右に開く扉。奥は光る
+    f = Part("hatch"); F = [(-1.2, -1.2), (1.2, -1.2), (1.2, .75), (.8, 1.2), (-.8, 1.2), (-1.2, .75)]; I = [(-.98, -1.0), (.98, -1.0), (.98, .66), (.68, .98), (-.68, .98), (-.98, .66)]; Z = lambda L, y: [(x, y, z + 1.15) for x, z in L]
+    f.loft([Z(F, .9), Z(F, .0), Z([(x * .96, z * .96) for x, z in F], -.08), Z(I, -.08), Z(I, .7)], "dark", cap=False); f.loft([Z(F, .9), Z([(x * .8, z * .8) for x, z in F], 1.05)], "dark")
+    for x in (-1, 1):
+        f.box(.13, .14, 1.5, "hazard", at(x * 1.09, -.1, .95), .02); f.box(.3, .7, .24, "dark", at(x * 1.24, .4, 1.0), .04); f.cyl(.08, .9, "steel", at(x * 1.27, .42, 1.1), 12, .01); f.box(.34, .4, .16, "steel", at(x * .9, -.02, 2.2, ry=x * .8), .03)
+        for z in (.3, 1.7): f.cyl(.05, .05, "steel", at(x * 1.09, -.17, z, ax="-y"), 6)
+    f.box(1.0, .22, .2, "orange", at(0, -.1, 2.27), .03); f.box(2.2, .5, .14, "dark", at(0, .2, -.1), .03)
+    D = []
+    for x, n in ((-1, "hatch_l"), (1, "hatch_r")):
+        d = Part(n); d.prism([(0, -1.0), (x * .98, -1.0), (x * .98, .66), (x * .68, .98), (0, .98)][::x], .1, "dark", at(0, .1, 1.15, ax="-y") @ Matrix.Rotation(0, 4, "Z")); 
+        for z in (.45, 1.05, 1.65): d.box(.78, .06, .2, "steel", at(x * .46, .03, z), .02)
+        d.box(.1, .09, 1.9, "hazard", at(x * .06, .03, 1.12), .015); D.append(d)
+    g = Part("hatch__glow"); g.box(.5, .06, .09, "glow", at(0, -.23, 2.27)); g.prism([(x * .97, z * .97) for x, z in I], .04, "glow", at(0, .66, 1.15, ax="-y"))
+    finish("hatch", [f, *D], [g], 512)
+def roller():   # 低い棒の 1 マス分：とげの付いた丸太。軸の高さ .36
+    p = Part("roller", (0, 0, .36)); X = at(-S / 2, 0, .36, ax="x"); p.lathe([(.2, 0), (.25, .03), (.25, .16), (.2, .2), (.2, 1.06), (.25, 1.1), (.25, 1.3), (.2, 1.34), (.2, 2.2), (.25, 2.24), (.25, 2.37), (.2, 2.4)], "dark", X, 24); p.lathe([(.252, 1.13), (.268, 1.15), (.268, 1.25), (.252, 1.27)], "yellow", X, 24)
+    for r in range(8):
+        for k in range(7): p.lathe([(.075, 0), (.05, .04), (.004, .17)], "steel", at(0, 0, .36) @ Matrix.Rotation(2 * pi * (k + (r % 2) * .5) / 7, 4, "X") @ Matrix.Translation(((-1.0, -.72, -.44, -.26, .26, .44, .72, 1.0)[r], 0, .18)), 6)
+    g = Part("roller__glow", (0, 0, .36)); [g.lathe([(.252, z), (.262, z + .015), (.262, z + .035), (.252, z + .05)], "glow", X, 24, False) for z in (.075, 2.275)]
+    finish("roller", [p], [g])
+def sled():   # 棒の両端で浮いて進む台。right を鏡で使う。低い棒用（sled）と、高い棒用の柱（mast）
+    s = Part("sled"); s.box(.62, 1.5, .34, "yellow", at(.36, 0, .4), .07); s.box(.5, 1.2, .16, "dark", at(.38, 0, .16), .05); s.box(.44, .5, .3, "dark", at(.36, .3, .68), .05); s.cyl(.3, .14, "steel", at(0, 0, .36, ax="x"), 20, .03); s.bolts(6, .22, "dark", at(0, 0, .36, ax="-z") @ Matrix.Rotation(pi / 2, 4, "Y"), .035, .03)
+    s.prism([(-.75, .24), (-1.0, .34), (-.75, .56)], .56, "hazard", at(.36, 0, 0) @ Matrix.Rotation(pi / 2, 4, "Z") @ AX["-y"] if False else Matrix.Translation((.36, 0, 0)) @ Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1))))
+    for y in (-.45, .45): s.cyl(.13, .12, "dark", at(.38, y, .02), 16, .02)
+    m = Part("mast"); m.box(.62, 1.4, .3, "violet", at(.36, 0, .4), .07); m.box(.5, 1.2, .16, "dark", at(.38, 0, .18), .05); m.box(.34, .44, 2.0, "dark", at(.34, 0, 1.5), .05); m.box(.42, .56, .22, "violet", at(.34, 0, 2.42), .05); m.box(.12, .5, 1.5, "hazard", at(.54, 0, 1.35), .02)
+    for y in (-.3, .3): m.cyl(.06, 1.5, "steel", at(.34, y, .55), 12)
+    for y in (-.45, .45): m.cyl(.13, .12, "dark", at(.38, y, .04), 16, .02)
+    g = Part("sled__glow"); [g.cyl(.1, .02, "glow", at(.38, y, .0), 16) for y in (-.45, .45)]; g.box(.3, .03, .07, "glow", at(.36, -.77, .5)); g.box(.03, 1.0, .06, "glow", at(.68, 0, .42))
+    h = Part("mast__glow"); [h.cyl(.1, .02, "glow", at(.38, y, .02), 16) for y in (-.45, .45)]; h.box(.05, .06, 1.4, "glow", at(.34, -.24, 1.5)); h.box(.05, .06, 1.4, "glow", at(.34, .24, 1.5))
+    finish("sled", [s, m], [g, h], 512)
+def saw():   # 高い棒の 1 マス分：上の梁と、寝かせて回るのこぎり 2 枚（高さ 1.6）
+    b = Part("saw_beam")
+    for y in (-.2, .2):
+        for z in (2.02, 2.38): b.box(S, .09, .09, "dark", at(0, y, z), .015)
+        for k in range(4):
+            for q in (-1, 1): b.box(.05, .045, .46, "steel", at(-.9 + k * .6, y, 2.2, ry=q * .69), 0)
+    b.box(S - .1, .3, .04, "dark", at(0, 0, 2.41)); b.box(.1, .52, .5, "violet", at(0, 0, 2.2), .02); [b.box(.07, .5, .48, "violet", at(x, 0, 2.2), .02) for x in (-1.165, 1.165)]
+    for x in (-.6, .6): b.cyl(.2, .22, "dark", at(x, 0, 1.96), 16, .03); b.cyl(.1, .3, "steel", at(x, 0, 1.68), 14); b.box(.44, .44, .06, "hazard", at(x, 0, 2.2), .02)
+    d = Part("saw_disc", (0, 0, 1.6)); n = 22; O, P = [], []
+    for k in range(n):   # のこぎりの歯（片側へ傾く）
+        for u, r in ((0, .5), (.12, .6), (.3, .59), (.72, .49)): a = 2 * pi * (k + u) / n; O.append((r * C(a), r * SN(a)))
+    m = len(O); th = .022; V = [(x * k, y * k, 1.6 + z) for k, z in ((1, 0), (.8, th), (.3, th)) for x, y in O] + [(x * k, y * k, 1.6 - z) for k, z in ((.8, th), (.3, th)) for x, y in O]; R = lambda a, b, f=0: [(a * m + i, a * m + (i + 1) % m, b * m + (i + 1) % m, b * m + i)[:: -1 if f else 1] for i in range(m)]; d.add(V, R(0, 1) + R(1, 2) + R(0, 3, 1) + R(3, 4, 1), "steel")
+    d.lathe([(.2, -.12), (.24, -.08), (.24, .06), (.16, .1)], "dark", at(0, 0, 1.6), 20); d.bolts(6, .33, "dark", at(0, 0, 1.6 + .02), .04, .03); d.bolts(6, .33, "dark", at(0, 0, 1.58, ax="-z"), .04, .03); d.lathe([(.06, -.16), (.1, -.12)], "steel", at(0, 0, 1.6), 12)
+    g = Part("saw_beam__glow"); [g.box(S, .035, .05, "glow", at(0, y, 2.2)) for y in (-.1, .1)]
+    finish("saw", [b, d], [g])
+def hammer():   # 上から：杭打ちの鉄塊。下の面が高さ 0
+    p = Part("hammer"); O = lambda r, z: [(r * C(pi / 8 + k * pi / 4), r * SN(pi / 8 + k * pi / 4), z) for k in range(8)]; p.loft([O(.86, .2), O(1.0, .3), O(1.0, .62), O(.86, .72), O(.8, 1.25), O(.92, 1.35), O(.92, 1.6), O(.66, 1.78)], "dark"); p.loft([O(1.012, .36), O(1.03, .38), O(1.03, .54), O(1.012, .56)], "red")
+    for k in range(8): R = Matrix.Rotation(k * pi / 4, 4, "Z"); p.box(.1, .28, .5, "red", R @ at(.8, 0, .98), .025); p.cyl(.05, .05, "steel", R @ at(.84, 0, 1.47, ax="x"), 6)
+    for x in range(-3, 4):
+        for y in range(-3, 4):
+            if math.hypot(x, y) < 3.3: p.lathe([(.13, .22), (.1, .1), (.01, 0)], "steel", at(x * .25, y * .25, 0), 4)
+    p.cyl(.34, .3, "steel", at(0, 0, 1.72), 20, .04); p.cyl(.2, 14, "steel", at(0, 0, 1.9), 16); p.bolts(8, .5, "steel", at(0, 0, 1.76), .05, .07)
+    g = Part("hammer__glow"); g.loft([O(.815, 1.27), O(.87, 1.28), O(.87, 1.33), O(.815, 1.34)], "glow", cap=False)
+    finish("hammer", [p], [g])
+def spears():   # 下から：5 本の槍と、床の開く口
+    p = Part("spears")
+    for x, y, h, t in ((0, 0, 1.8, 0), (-.62, -.6, 1.35, .12), (.62, -.6, 1.45, .1), (-.6, .62, 1.3, .1), (.62, .6, 1.5, .12)):
+        M = at(x, y, 0, rx=-t * (1 if y > 0 else -1 if y < 0 else 0), ry=t * (1 if x > 0 else -1 if x < 0 else 0)); q = lambda r, z: [(r, 0, z), (r * .32, r * .32, z), (0, r, z), (-r * .32, r * .32, z), (-r, 0, z), (-r * .32, -r * .32, z), (0, -r, z), (r * .32, -r * .32, z)]
+        p.loft([q(.1, h * .45), q(.24, h * .52), q(.17, h * .75), q(.012, h)], "steel", M); p.cyl(.085, h * .5 + .6, "dark", M @ Matrix.Translation((0, 0, -.6)), 10); p.lathe([(.09, h * .3), (.13, h * .32), (.13, h * .4), (.09, h * .42)], "red", M, 12)
+    m = Part("mouth"); O = lambda r, z, x, y: [(x + r * C(pi / 6 + k * pi / 3), y + r * SN(pi / 6 + k * pi / 3), z) for k in range(6)]
+    for x, y in ((0, 0), (-.62, -.6), (.62, -.6), (-.6, .62), (.62, .6)): m.loft([O(.36, .0, x, y), O(.34, .05, x, y), O(.26, .05, x, y), O(.25, 0, x, y)], "red", cap=False)
+    g = Part("mouth__glow"); [g.loft([O(.25, .012, x, y), O(.02, .012, x, y)], "glow") for x, y in ((0, 0), (-.62, -.6), (.62, -.6), (-.6, .62), (.62, .6))]
+    finish("spears", [p, m], [g], 512)
+def tile():   # 床：面取りした鋼の板。縁の溝が光る。上の面が高さ .06
+    p = Part("tile"); Q = lambda a, c, z: [(a - c, -a, z), (a, -a + c, z), (a, a - c, z), (a - c, a, z), (-a + c, a, z), (-a, a - c, z), (-a, -a + c, z), (-a + c, -a, z)]
+    p.loft([Q(1.17, .12, -.5), Q(1.17, .12, .0), Q(1.12, .12, .05), Q(1.03, .1, .05), Q(1.02, .1, .02), Q(.97, .09, .02), Q(.95, .09, .055), Q(.6, .06, .055), Q(.585, .06, .04), Q(.01, .001, .04)], "dark")
+    for x in (-1, 1):
+        for y in (-1, 1): p.cyl(.055, .02, "steel", at(x * .82, y * .82, .05), 6); p.box(.34, .05, .012, "steel", at(x * .72, y * .66, .058)) 
+    g = Part("tile__glow"); g.loft([Q(1.02, .1, .024), Q(.975, .09, .024)], "glow", cap=False); finish("tile", [p], [g], 512)
+def props():   # 装置・台・電池・出口
+    d = Part("pad"); d.lathe([(1.0, .05), (1.0, .12), (.92, .18), (.8, .18), (.78, .14), (.55, .14), (.53, .18), (.01, .18)], "dark", n=40); [d.box(.3, .22, .1, "green", Matrix.Rotation(k * pi / 3, 4, "Z") @ at(.92, 0, .15), .03) for k in range(6)]; d.bolts(12, .3, "steel", at(0, 0, .17), .035, .03)
+    g = Part("pad__glow"); g.lathe([(.785, .15), (.545, .15)], "glow", n=40, cap=False)
+    k = Part("dock"); k.lathe([(.95, .05), (.95, .14), (.8, .2), (.62, .2), (.56, .14), (.01, .14)], "dark", n=8)
+    for i in range(4): k.prism([(.5, .1), (.86, .1), (.8, .7), (.62, .8), (.6, .5)], .2, "green", Matrix.Rotation(pi / 4 + i * pi / 2, 4, "Z") @ AX["-y"])
+    h = Part("dock__glow"); h.lathe([(.55, .15), (.3, .15)], "glow", n=24, cap=False)
+    c = Part("cell", (0, 0, .5)); c.lathe([(.2, 0), (.27, .04), (.27, .2), (.22, .24)], "dark", n=20); c.lathe([(.22, .76), (.27, .8), (.27, .95), (.2, 1.0)], "dark", n=20); c.cyl(.1, .08, "steel", at(0, 0, 1.0), 12, .02)
+    for i in range(3): c.box(.06, .07, .6, "green", Matrix.Rotation(i * 2 * pi / 3, 4, "Z") @ at(.24, 0, .5), .015)
+    e = Part("cell__glow", (0, 0, .5)); e.cyl(.19, .54, "glow", at(0, 0, .23), 20)
+    a = Part("gate")
+    for x in (-1, 1): a.box(.3, .5, 2.9, "dark", at(x * 1.03, 0, 1.45), .05); a.box(.4, .62, .4, "navy", at(x * 1.03, 0, .22), .06); a.box(.36, .56, .3, "green", at(x * 1.03, 0, 2.0), .05); a.box(.3, .5, 1.0, "dark", at(x * .78, 0, 3.05, ry=-x * .9), .05); a.cyl(.05, 1.4, "steel", at(x * 1.22, .1, .5), 10)
+    a.box(1.1, .54, .3, "navy", at(0, 0, 3.32), .06); j = Part("gate__glow"); [j.box(.05, .08, 2.6, "glow", at(x * .87, -.2, 1.5)) for x in (-1, 1)]; j.box(.8, .08, .06, "glow", at(0, -.27, 3.3)); finish("props", [d, k, c, a], [g, h, e, j])
+def robot():   # 操作するロボット（正面＝-Y）。関節で分け、体は伸び縮みさせない
+    pel = Part("pelvis", (0, 0, .92)); pel.box(.46, .32, .22, "dark", at(0, 0, .9), .06); pel.box(.3, .36, .13, "white", at(0, 0, .97), .04)
+    t = Part("torso", (0, 0, 1.0)); E = lambda a, b, y, z, n=40: [(a * abs(C(w)) ** .7 * (1 if C(w) > 0 else -1), y + b * abs(SN(w)) ** .7 * (1 if SN(w) > 0 else -1), z) for w in (2 * pi * i / n for i in range(n))]
+    t.loft([E(.2, .15, 0, 1.0), E(.22, .17, 0, 1.08)], "dark"); t.loft([E(.27, .2, 0, 1.08), E(.34, .25, 0, 1.2), E(.37, .27, -.01, 1.38), E(.32, .23, 0, 1.5), E(.18, .14, 0, 1.55)], "white"); t.box(.4, .2, .4, "dark", at(0, .29, 1.32), .05); t.box(.3, .06, .1, "orange", at(0, .39, 1.42), .02); [t.cyl(.06, .14, "steel", at(x, .32, 1.08, ax="-z"), 12, .01) for x in (-.1, .1)]; t.lathe([(.13, 1.52), (.13, 1.62)], "dark", n=16)
+    h = Part("head", (0, 0, 1.6)); h.loft([*[E(.38 * (1 - abs(q) ** 2.8) ** .42 + .01, .34 * (1 - abs(q) ** 2.8) ** .42 + .01, 0, 1.85 + .25 * q) for q in (-.98, -.9, -.76, -.55, -.28, 0, .28, .55, .76, .9, .98)]], "white"); h.loft([[(x, y * 1.0 - .03, z) for x, y, z in L] for L in (E(.29, .3, -.02, 1.72), E(.33, .335, -.02, 1.8), E(.32, .33, -.02, 1.94), E(.27, .29, -.02, 1.99))], "navy")
+    for x in (-1, 1): h.cyl(.12, .07, "orange", at(x * .35, 0, 1.84, ax="x" if x > 0 else "x", rz=0 if x > 0 else pi), 16, .02); h.cyl(.018, .3, "steel", at(x * .39, .05, 1.88), 6)
+    P = [pel, t, h]
+    for x, q in ((-1, "r"), (1, "l")):   # 正面が -Y なので、+X が左
+        u = Part("arm_" + q, (x * .44, 0, 1.44)); u.lathe([(.05, -.12), (.12, -.08), (.13, 0), (.1, .1), (.03, .13)], "white", at(x * .45, 0, 1.44), 14); u.cyl(.07, .32, "dark", at(x * .45, 0, 1.42, ax="-z"), 12, .015)
+        f = Part("fore_" + q, (x * .45, 0, 1.1)); f.lathe([(.07, 0), (.11, .08), (.12, .24), (.09, .3)], "white", at(x * .45, 0, 1.12, ax="-z"), 14); f.box(.13, .16, .16, "dark", at(x * .45, 0, .75), .04); f.box(.05, .06, .12, "dark", at(x * .45 - x * .07, -.08, .76), .015)
+        k = Part("thigh_" + q, (x * .17, 0, .88)); k.lathe([(.08, -.04), (.12, .04), (.12, .2), (.09, .32), (.07, .36)], "dark", at(x * .17, 0, .88, ax="-z"), 14); k.box(.2, .1, .22, "white", at(x * .18, -.08, .74), .03)
+        s = Part("shin_" + q, (x * .17, 0, .5)); s.cyl(.1, .22, "steel", at(x * .17 - .11, 0, .5, ax="x"), 14, .02); s.lathe([(.08, 0), (.12, .08), (.13, .24), (.09, .36)], "white", at(x * .17, 0, .48, ax="-z"), 14); s.box(.12, .05, .2, "orange", at(x * .17, -.115, .3), .015)
+        o = Part("foot_" + q, (x * .17, 0, .12)); o.box(.24, .42, .12, "dark", at(x * .17, -.06, .06), .03, .85); o.box(.2, .2, .08, "white", at(x * .17, -.14, .12), .03, .8); P += [u, f, k, s, o]
+    v = Part("head__glow", (0, 0, 1.6)); [v.box(.085, .03, .13, "glow", at(x * .13, -.375, 1.87), .012) for x in (-1, 1)]; w = Part("torso__glow", (0, 0, 1.0)); w.cyl(.07, .03, "glow", at(0, -.265, 1.38, ax="-y"), 16); finish("robot", P, [v, w])
+names = sys.argv[sys.argv.index("--") + 1:] or ["drill", "hatch", "roller", "sled", "saw", "hammer", "spears", "tile", "props", "robot"]
+for n in names: reset(); globals()[n]()
