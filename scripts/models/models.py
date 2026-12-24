@@ -187,5 +187,41 @@ def core():   # ドーナツの真ん中の機械（半径 4.4、高さ 10）と
     c = Part("cannon"); c.lathe([(1.08, .04), (1.08, .14), (.95, .2), (.4, .2), (.36, .14), (.01, .14)], "dark", n=8); [c.box(.24, .6, 1.0, "green", at(x * .56, .1, .6), .06, .7) for x in (-1, 1)]
     B = at(0, .25, .95, ax="-y", rx=-.7); c.lathe([(.3, -.7), (.44, -.6), (.44, .1), (.34, .2), (.32, 1.1), (.42, 1.15), (.42, 1.4), (.3, 1.42)], "steel", B, 24); c.lathe([(.35, .45), (.39, .48), (.39, .7), (.35, .73)], "green", B, 24, False); c.cyl(.14, 1.3, "dark", at(-.65, .1, .95, ax="x"), 14, .02)
     h = Part("cannon__glow"); h.lathe([(.01, 1.43), (.29, 1.43)], "glow", B, 20, False); h.lathe([(.94, .21), (.7, .21)], "glow", n=24, cap=False); finish("core", [b, s, c], [g, h])
-names = sys.argv[sys.argv.index("--") + 1:] or ["drill", "hatch", "roller", "sled", "saw", "hammer", "spears", "tile", "props", "robot", "wall", "sweeper", "slab", "ball", "crest", "core"]
+def yard():   # 8 の字の交差点：斜めに横切る貨車（幅 3.6・長さ 7.2・高さ 3.9、前は -Y）・レールの橋げた（長さ 2.4）・踏切の柱
+    t = Part("train"); t.box(3.0, 7.0, .5, "dark", at(0, 0, .72), .08); t.box(3.5, 6.3, 2.0, "orange", at(0, .15, 1.98), .12); t.box(3.3, 6.0, .3, "dark", at(0, .15, 3.1), .08); t.box(3.6, .5, .9, "hazard", at(0, -3.35, .85), .08); t.box(3.6, .4, .7, "hazard", at(0, 3.4, .85), .08)
+    for y in (-2.6, -1.3, 0, 1.3, 2.6): [t.box(.16, .3, 2.1, "steel", at(x * 1.76, y + .15, 1.98), .03) for x in (-1, 1)]
+    for y in (-1.95, -.65, .65, 1.95): [t.box(.08, .9, 1.3, "dark", at(x * 1.76, y + .15, 1.95), .02) for x in (-1, 1)]
+    for y in (-2.3, -1.2, 1.2, 2.3): [t.lathe([(.2, -.12), (.52, -.12), (.56, -.06), (.48, .0), (.48, .1), (.2, .12)], "steel", at(x * 1.3, y, .52, ax="x"), 22) for x in (-1, 1)]
+    for y in (-1.75, 0, 1.75): t.lathe([(.5, -1.3), (.72, -1.26), (.72, -.9), (.66, -.85), (.66, .85), (.72, .9), (.72, 1.26), (.5, 1.3)], "steel", at(0, y + .15, 3.45, ax="x"), 24); [t.box(.14, .5, .5, "dark", at(x * .9, y + .15, 3.4), .03) for x in (-1, 1)]
+    t.box(2.6, .3, 1.2, "dark", at(0, -3.08, 2.0), .06); [t.box(.12, .16, 1.3, "steel", at(x, -3.24, 2.0), .02) for x in (-1.1, -.55, 0, .55, 1.1)]; [t.lathe([(.36, 0), (.36, .16), (.26, .2)], "dark", at(x, -3.2, 1.55, ax="-y"), 18) for x in (-1.35, 1.35)]
+    for x in (-1, 1): t.lathe([(.24, 0), (.3, .06), (.3, .16), (.12, .22)], "steel", at(x * .95, -3.6, .85, ax="-y"), 16)
+    g = Part("train__glow"); [g.cyl(.25, .03, "glow", at(x, -3.41, 1.55, ax="-y"), 18) for x in (-1.35, 1.35)]; [g.box(.03, 5.9, .1, "glow", at(x * 1.81, .15, 1.0)) for x in (-1, 1)]; g.box(2.4, .03, .1, "glow", at(0, -3.26, 2.75))
+    r = Part("rail"); [r.box(.16, S, .16, "steel", at(x * 1.3, 0, -.08), .03) for x in (-1, 1)]; [r.box(.34, S, .14, "dark", at(x * 1.3, 0, -.24), .02) for x in (-1, 1)]; [r.box(3.4, .3, .2, "dark", at(0, y, -.34), .03) for y in (-.8, 0, .8)]
+    for x in (-1, 1): r.box(.22, S, .8, "dark", at(x * 1.3, 0, -.9), .04); [r.box(.12, 1.3, .12, "steel", at(x * 1.3, y, -1.7, rx=q), .02) for y, q in ((-.55, .7), (.55, -.7))]; r.box(.2, S, .2, "dark", at(x * 1.3, 0, -2.2), .03)
+    r.box(2.6, .14, .14, "steel", at(0, 0, -2.2), .02); h = Part("rail__glow"); [h.box(.05, S * .7, .03, "glow", at(x * 1.44, 0, -.55)) for x in (-1, 1)]
+    p = Part("post"); p.box(.8, .8, .3, "dark", at(0, 0, .0), .06); p.box(.5, .5, 2.4, "dark", at(0, 0, -1.2), .05); p.cyl(.13, 3.6, "steel", at(0, 0, .1), 14); [p.box(.36, .36, .26, "hazard", at(0, 0, z), .03) for z in (.5, 1.1)]; p.box(.56, .3, 1.7, "dark", at(0, 0, 2.75), .06); p.box(.7, .42, .12, "orange", at(0, 0, 3.66), .03)
+    for a in (-.75, .75): p.box(1.7, .07, .24, "hazard", at(0, .02, 4.2, ry=a), .02)
+    for z in (2.2, 2.75, 3.3): p.lathe([(.24, 0), (.24, .1), (.19, .12)], "steel", at(0, -.14, z, ax="-y"), 16); p.box(.5, .24, .04, "dark", at(0, -.26, z + .24), .01)
+    finish("yard", [t, r, p], [g, h])
+def power():   # 通る門（内のり 3 マス）・岸の送電の装置・交差点の受け口・渡り橋の骨組み（5×3 マス）・低い天井をつる柱
+    a = Part("arch"); W = 3.86
+    for x in (-1, 1):
+        a.box(.42, .8, 4.0, "dark", at(x * W, 0, 1.9), .06); a.box(.6, 1.1, .5, "navy", at(x * W, 0, .1), .08); a.box(.52, .95, .36, "green", at(x * W, 0, 2.3), .05); a.box(.34, .7, 1.5, "dark", at(x * (W - .42), 0, 4.1, ry=-x * .8), .05); a.cyl(.07, 3.0, "steel", at(x * (W + .24), .22, .5), 10); [a.box(.5, .9, .1, "steel", at(x * W, 0, z), .02) for z in (1.0, 1.4, 3.1)]
+    a.box(6.6, .7, .5, "navy", at(0, 0, 4.56), .08); a.box(2.2, .86, .66, "green", at(0, 0, 4.6), .08); [a.cyl(.16, .5, "steel", at(x, 0, 4.8), 14, .03) for x in (-2.4, -1.7, 1.7, 2.4)]
+    g = Part("arch__glow"); [g.box(.06, .5, 3.4, "glow", at(x * (W - .23), 0, 1.9)) for x in (-1, 1)]; g.box(5.0, .5, .06, "glow", at(0, 0, 4.29)); [g.box(1.5, .03, .14, "glow", at(0, f * .44, 4.6)) for f in (-1, 1)]
+    c = Part("coil"); c.lathe([(1.0, -.6), (1.0, .1), (.86, .2), (.5, .26), (.01, .26)], "dark", n=10); [c.box(.3, .3, .5, "green", Matrix.Rotation(k * pi / 2 + pi / 4, 4, "Z") @ at(.8, 0, .2), .05) for k in range(4)]; c.cyl(.24, 3.4, "dark", at(0, 0, .2), 16)
+    for k in range(7): c.lathe([(.26, 0), (.52 - .03 * k, .06), (.52 - .03 * k, .14), (.26, .2)], "steel", at(0, 0, .7 + k * .38), 24)
+    c.lathe([(.3 + .28 * C(q), 3.75 + .28 * SN(q)) for q in [k * pi / 6 - pi for k in range(13)]], "steel", n=28); c.box(.3, 5.0, .2, "dark", at(0, 0, -.3), .04)
+    h = Part("coil__glow"); [h.lathe([(.31, 0), (.33, .05), (.31, .1)], "glow", at(0, 0, .92 + k * .38), 20, False) for k in range(6)]; h.lathe([(.01, 4.02), (.2, 3.98), (.26, 3.8)], "glow", n=18)
+    k2 = Part("socket"); k2.lathe([(3.1, .02), (3.1, .1), (2.96, .16), (2.7, .16), (2.62, .1), (2.62, .02)], "dark", n=48, cap=False); [k2.box(.7, .5, .16, "green", Matrix.Rotation(i * pi / 4, 4, "Z") @ at(2.86, 0, .1), .04) for i in range(8)]; k2.lathe([(1.2, .02), (1.2, .08), (1.1, .12), (.9, .12), (.84, .08), (.84, .02)], "steel", n=32, cap=False)
+    i2 = Part("socket__glow"); i2.lathe([(2.58, .06), (2.4, .06)], "glow", n=48, cap=False); i2.lathe([(.8, .06), (.01, .06)], "glow", n=32, cap=False); [i2.box(1.0, .1, .02, "glow", Matrix.Rotation(i * pi / 2 + pi / 4, 4, "Z") @ at(1.8, 0, .06)) for i in range(4)]
+    d = Part("deck"); L, D = S * 5, S * 3
+    for y in (-1, 1): d.box(L, .3, .5, "hazard", at(0, y * (D / 2 + .08), -.28), .04); d.box(L - .4, .3, .5, "dark", at(0, y * 2.0, -.7), .05); [d.cyl(.05, 1.0, "steel", at(x, y * (D / 2 + .1), -.1), 8) for x in (-5.8, 5.8)]
+    for x in (-4.8, -2.4, 0, 2.4, 4.8): d.box(.34, D, .4, "dark", at(x, 0, -.6), .05)
+    for x in (-4, 4): [d.lathe([(.7, 0), (.8, -.1), (.8, -.7), (.55, -1.0), (.5, -.9), (.5, -.2)], "steel", at(x, y * 2.0, -.85), 22, False) for y in (-1, 1)]
+    e = Part("deck__glow"); [e.lathe([(.48, -1.6), (.01, -1.6)], "glow", at(x, y * 2.0, 0), 20, False) for x in (-4, 4) for y in (-1, 1)]; [e.box(L - .6, .03, .08, "glow", at(0, y * (D / 2 + .25), -.42)) for y in (-1, 1)]
+    q = Part("hanger"); [q.box(.14, .14, 15, "dark", at(x * .3, y * .3, 12.0), .02) for x in (-1, 1) for y in (-1, 1)]; [q.box(.72, .72, .12, "violet", at(0, 0, 4.7 + z * 2.0), .02) for z in range(8)]; [q.box(.08, .9, .08, "steel", at(x * .3, 0, 5.7 + z * 2.0, rx=.95 * (1 if z % 2 else -1)), .01) for z in range(7) for x in (-1, 1)]; q.box(1.0, 1.0, .5, "dark", at(0, 0, 4.6), .08); q.box(.5, .6, 2.6, "violet", at(0, 0, 3.3), .06)
+    u = Part("hanger__glow"); [u.box(.3, .03, 2.2, "glow", at(0, y * .32, 3.3)) for y in (-1, 1)]
+    finish("power", [a, c, k2, d, q], [g, h, i2, e, u])
+names = sys.argv[sys.argv.index("--") + 1:] or ["drill", "hatch", "roller", "sled", "saw", "hammer", "spears", "tile", "props", "robot", "wall", "sweeper", "slab", "ball", "crest", "core", "yard", "power"]
 for n in names: reset(); globals()[n]()
