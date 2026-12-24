@@ -1,9 +1,9 @@
 // 3D 試作 v2 の自動の確かめ：node scripts/sim3d.mjs [種の数=1000]。設計書の 8 の表を数で出す
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { Game } from "../proto3d/game.js";
-import { DEMO } from "../proto3d/waves.js";
-import { TYPES } from "../proto3d/rules.js";
-import * as B from "../proto3d/bots.js";
+import { Game } from "../proto3d/v2/game.js";
+import { DEMO } from "../proto3d/v2/waves.js";
+import { TYPES } from "../proto3d/v2/rules.js";
+import * as B from "../proto3d/v2/bots.js";
 const HANDS = { "立ち止まる・中央": () => B.still(2.5, 3.5), "立ち止まる・端": () => B.still(0.5, 3.5), "立ち止まる・格子の交点": () => B.still(2, 3), "逃げる": (s) => B.dodge({ seed: s }), "逃げる・不慣れ": (s) => B.dodge({ ...B.NEW, seed: s }), "盾を狙う": (s) => B.dodge({ greedy: true, seed: s }), "逃げ道のとおり": () => B.perfect(), "逃げ道のとおり・1 マスずつ": () => B.perfectHop() };
 export function play(seed, hand, o = {}) { const g = new Game({ seed, grid: hand.endsWith("1 マスずつ"), ...o }), f = HANDS[hand](seed); while (g.state === "play") { g.step(...f(g)); g.out.length = 0; } return g; }
 if (isMainThread) {

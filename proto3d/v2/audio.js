@@ -1,7 +1,7 @@
 // 音はすべてコードで作る。前＝短い 1 音、後ろ＝低い 2 音、左右＝高い 1 音（来る側から）、上＝下がる音、下＝上がる音、掃引＝列ごとに刻む音
 let ac = null; export const sound = { muted: false };
 export function wake() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { ac = null; } } if (ac?.state === "suspended") ac.resume(); }
-function blip(f, dur, type, vol, { to = 0, delay = 0, pan = 0 } = {}) {
+export function blip(f, dur, type, vol, { to = 0, delay = 0, pan = 0 } = {}) {
   if (!ac || sound.muted) return; const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain(), p = ac.createStereoPanner(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
   p.pan.value = pan; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(p).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
 }

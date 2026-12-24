@@ -4,7 +4,7 @@ export default defineConfig({
   // 相対パスで出力する。GitHub Pages のサブフォルダでも、ゲームサイトに渡す zip でも同じビルドが動く
   base: './',
   // 3d/ は 0 から決め直した 3D の版の試作（12-18）。トップ（縦穴の版）とは別の入口
-  build: { target: 'es2022', rollupOptions: { input: { main: 'index.html', proto3d: '3d/index.html', proto3dv1: '3d/v1.html' } } },
+  build: { target: 'es2022', rollupOptions: { input: { main: 'index.html', proto3d: '3d/index.html', proto3dv1: '3d/v1.html', proto3dv2: '3d/v2.html' } } },
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',

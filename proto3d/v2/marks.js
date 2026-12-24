@@ -31,9 +31,9 @@ export class Marks {
   constructor(scene, S) { this.scene = scene; this.S = S; this.pool = []; this.used = 0; this.geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); }
   begin() { this.used = 0; }
   // left＝残り時間の割合（1→0）
-  put(kind, x, z, { left = 1, fill = 0, glyph = 1, a = 1, size = 0.9, sx = 0, sz = 0, late = false } = {}) {
+  put(kind, x, z, { left = 1, fill = 0, glyph = 1, a = 1, size = 0.9, sx = 0, sz = 0, late = false, turn = TURN[kind] } = {}) {
     let m = this.pool[this.used]; if (!m) { m = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({ vertexShader: V, fragmentShader: F, transparent: true, depthWrite: false, depthTest: true, uniforms: { map: { value: null }, col: { value: new THREE.Color() }, left: { value: 1 }, thick: { value: 0.03 }, fill: { value: 0 }, glyph: { value: 1 }, a: { value: 1 }, asp: { value: 1 }, mode: { value: 0 }, turn: { value: new THREE.Vector2(1, 0) } } })); this.scene.add(m); this.pool.push(m); }
-    const n = this.used++, q = m.material.uniforms, r = TURN[kind]; m.visible = true; m.position.set(x, 0.1 + n * 0.0012, z); m.scale.set(sx || this.S * size, 1, sz || this.S * size); m.renderOrder = 3 + n;
+    const n = this.used++, q = m.material.uniforms, r = turn; m.visible = true; m.position.set(x, 0.1 + n * 0.0012, z); m.scale.set(sx || this.S * size, 1, sz || this.S * size); m.renderOrder = 3 + n;
     q.map.value = T[kind === "left" || kind === "right" ? "side" : kind] || T.item; q.col.value.set(COL[kind]); q.left.value = left; q.thick.value = late ? 0.075 : 0.035; q.fill.value = fill; q.glyph.value = kind === "sweep" ? 0 : glyph; q.a.value = a; q.mode.value = MODE[kind]; q.asp.value = m.scale.z / m.scale.x; q.turn.value.set(Math.cos(-r), Math.sin(-r));
   }
   end() { for (let k = this.used; k < this.pool.length; k++) this.pool[k].visible = false; }
