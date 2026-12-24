@@ -29,6 +29,10 @@
     .card ol { margin: 0 0 18px; padding: 0; list-style: none; display: grid; gap: 12px; } .card li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; font-size: 17px; line-height: 1.4; } .card li b { justify-self: center; font-size: 20px; }
     .card p { margin: 0 0 16px; color: #a9bdd4; font-size: 14px; line-height: 1.6; } #endD { display: grid; gap: 4px; font-size: 15px; }
     .card button { width: 100%; min-height: 50px; border: 0; border-radius: 10px; background: #3fc8ff; color: #04121e; font: 700 17px/1 system-ui, "Yu Gothic UI", sans-serif; cursor: pointer; } .card button + button { margin-top: 10px; background: none; border: 1px solid #4a6a86; color: #eaf3ff; }
+    .card li[hidden] { display: none; } .noitem #hp i.guard { display: none; }
+    .card .opt { display: grid; grid-template-columns: 3.6em 1fr 1fr; gap: 8px; align-items: center; margin: 0 0 10px; font-size: 14px; color: #a9bdd4; } .card .opt + button { margin-top: 18px; }
+    .card .opt button { min-height: 44px; margin: 0; padding: 0 4px; background: none; border: 1px solid #4a6a86; color: #a9bdd4; font-size: 14px; font-weight: 500; } .card .opt button[aria-pressed="true"] { border: 2px solid #3fc8ff; background: #12344a; color: #fff; font-weight: 700; }
+    @media (max-height: 500px) and (min-aspect-ratio: 1/1) { .card { padding: 12px; } .card > div { width: min(760px, 100%); padding: 18px 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: center; } }   /* 横向きのスマホ：説明と押す物を左右に分ける */
     .card button:focus-visible, #mute:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   </style>
 </head>
@@ -38,18 +42,22 @@
   <div id="pad"></div>
   <div id="touch"></div><div id="joy"><i></i></div><div id="flash"></div>
   <div class="card" id="start"><div>
-    <h1>GRID DODGE</h1>
+    <div class="txt"><h1>GRID DODGE</h1>
     <ol>
       <li><b>75</b><span>75 秒、生き残る（当たるのは 2 回まで）</span></li>
       <li><b style="color:#ff9a3d">▲</b><span>床の印から逃げる。枠の線が消えたら来る</span></li>
-      <li><b style="color:#3ef08a">◇</b><span>端に出る盾を取ると、1 回防ぐ</span></li>
+      <li id="liItem"><b style="color:#3ef08a">◇</b><span>端に出る盾を取ると、1 回防ぐ</span></li>
     </ol>
-    <p>動かす：画面の下で指をなぞる／矢印キー・WASD</p>
-    <button id="go" type="button">はじめる</button>
+    <p id="how"></p></div>
+    <div class="act"><div class="opt"><span>歩き方</span><button type="button" data-k="walk" data-v="free">自由に歩く</button><button type="button" data-k="walk" data-v="step">1 マスずつ</button></div>
+    <div class="opt"><span>盾</span><button type="button" data-k="item" data-v="on">あり</button><button type="button" data-k="item" data-v="off">なし</button></div>
+    <button id="go" type="button">はじめる</button></div>
   </div></div>
   <div class="card" id="end" hidden><div>
-    <h2 id="endT"></h2><p id="endD"></p>
-    <button id="again" type="button">もう一度（同じ盤）</button><button id="other" type="button">別の盤</button>
+    <div class="txt"><h2 id="endT"></h2><p id="endD"></p></div>
+    <div class="act"><div class="opt"><span>歩き方</span><button type="button" data-k="walk" data-v="free">自由に歩く</button><button type="button" data-k="walk" data-v="step">1 マスずつ</button></div>
+    <div class="opt"><span>盾</span><button type="button" data-k="item" data-v="on">あり</button><button type="button" data-k="item" data-v="off">なし</button></div>
+    <button id="again" type="button">もう一度（同じ盤）</button><button id="other" type="button">別の盤</button></div>
   </div></div>
   <script type="module" src="../proto3d/main.js"></script>
 </body>

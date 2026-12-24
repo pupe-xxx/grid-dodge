@@ -1,5 +1,5 @@
 // 自動で遊ぶ手。人の代わりに、難しさと決まりの穴を測る（画面でも ?bot=dodge で見られる）
-import { W } from "./rules.js";
+import { W, HOP, SPEED, DT } from "./rules.js";
 import { rng } from "./rng.js";
 import { plan } from "./danger.js";
 const go = (g, c) => { const dx = (c % W) + 0.5 - g.x, dy = Math.floor(c / W) + 0.5 - g.y, l = Math.hypot(dx, dy); return l < 0.02 ? [0, 0] : [dx / Math.max(l, 0.05), dy / Math.max(l, 0.05)]; };
@@ -23,3 +23,11 @@ export function dodge({ greedy = false, slow = 0.85, think = 0.5, wob = 0.16, se
 }
 // 逃げ道を検査する手：攻撃を出す時に「逃げられる」と決めた道（0.3 秒は気付かずに歩き続ける）のとおりに歩く。これが当たるなら、決まりか計算が間違っている
 export function perfect() { return (g) => (g.way ? go(g, along(g, g.way)) : [0, 0]); }
+// 同じ検査を、1 マスずつ動く形で：道がマスの境を越える時刻に、跳ぶ途中の真ん中を合わせる
+export function perfectHop() {
+  return (g) => {
+    const p = g.way, c = g.cell; if (!p || g.to) return [0, 0]; let k = -1; while (k + 1 < p.length && p[k + 1].t <= g.t + DT) k++;
+    const q = p.slice(k + 1).find((o) => o.c !== c); if (!q || g.t + DT < q.t - 0.5 / SPEED - HOP / 2) return [0, 0];
+    const dx = (q.c % W) - (c % W), dy = Math.floor(q.c / W) - Math.floor(c / W); return dx ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+  };
+}

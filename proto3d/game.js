@@ -1,5 +1,5 @@
 // 遊びの計算だけ（画面も音も知らない）。step() を毎秒 60 回呼ぶ。起きた事は out に積む（画面と音が読む）
-import { W, H, N, DT, SPEED, TIME, HP, INVUL, EDGE, T, ITEM_LIFE, ITEM_TIMES, TYPES, PLAN, cap, idx, cellAt } from "./rules.js";
+import { W, H, N, DT, SPEED, HOP, TIME, HP, INVUL, EDGE, T, ITEM_LIFE, ITEM_TIMES, TYPES, PLAN, cap, idx, cellAt } from "./rules.js";
 import { rng } from "./rng.js";
 import { waves } from "./waves.js";
 import { makeAttack, dangerAt, plan, planNew } from "./danger.js";
@@ -10,8 +10,8 @@ export function makeFloor(seed) {   // 四隅から 2〜4 マスを欠けさせ�
   return f;
 }
 export class Game {
-  constructor({ seed = 1, items = true, script = null, time = TIME, itemTimes = ITEM_TIMES } = {}) {
-    this.seed = seed; this.floor = makeFloor(seed); this.time = time; this.events = (script || waves(seed)).map((e, n) => ({ ...e, n })); this.items = items ? itemTimes.slice() : [];
+  constructor({ seed = 1, items = true, grid = false, script = null, time = TIME, itemTimes = ITEM_TIMES } = {}) {
+    this.seed = seed; this.grid = grid; this.to = null; this.floor = makeFloor(seed); this.time = time; this.events = (script || waves(seed)).map((e, n) => ({ ...e, n })); this.items = items ? itemTimes.slice() : [];
     this.n = 0; this.t = 0; this.x = W / 2; this.y = H / 2; this.vx = this.vy = 0; this.hp = HP; this.inv = 0; this.shield = false; this.item = null; this.attacks = []; this.state = "play"; this.out = []; this.log = [];
     this.stat = { by: {}, hitBy: {}, items: 0, seen: 0, skipped: 0, noway: 0, first: -1, walk: 0, edge: 0, cells: new Set(), planMs: 0, blocked: 0 };
   }
@@ -22,10 +22,13 @@ export class Game {
   step(mx = 0, my = 0) {
     if (this.state !== "play") return;
     const l = Math.hypot(mx, my), k = l > 1 ? 1 / l : 1; this.n++; this.t = this.n * DT; this.inv = Math.max(0, this.inv - DT);
-    this.vx += (mx * k * SPEED - this.vx) * 0.5; this.vy += (my * k * SPEED - this.vy) * 0.5;
-    const ox = this.x, oy = this.y, nx = this.x + this.vx * DT, ny = this.y + this.vy * DT;
-    if (this.free(nx, this.y)) this.x = nx; else this.vx = 0;
-    if (this.free(this.x, ny)) this.y = ny; else this.vy = 0;
+    const ox = this.x, oy = this.y;
+    if (this.grid) this.hop(mx, my); else {
+      this.vx += (mx * k * SPEED - this.vx) * 0.5; this.vy += (my * k * SPEED - this.vy) * 0.5;
+      const nx = this.x + this.vx * DT, ny = this.y + this.vy * DT;
+      if (this.free(nx, this.y)) this.x = nx; else this.vx = 0;
+      if (this.free(this.x, ny)) this.y = ny; else this.vy = 0;
+    }
     this.stat.walk += Math.hypot(this.x - ox, this.y - oy); this.stat.cells.add(this.cell); if (this.cell % W === 0 || this.cell % W === W - 1) this.stat.edge += DT;
     while (this.events.length && this.events[0].t <= this.t) this.spawn(this.events.shift());
     this.stepItem();
@@ -35,6 +38,17 @@ export class Game {
     }
     this.attacks = this.attacks.filter((a) => this.t < a.end + 0.05);
     if (this.state === "play" && this.t >= this.time) { this.state = "clear"; this.out.push({ e: "clear" }); }
+  }
+  // 1 マスずつ動く形：マスの真ん中から真ん中へ。動いている間は、次の向きを受け取らない（input.js が 1 つだけ覚えておく）
+  hop(mx, my) {
+    if (!this.to && (mx || my)) {
+      const dx = Math.abs(mx) >= Math.abs(my) ? Math.sign(mx) : 0, dy = dx ? 0 : Math.sign(my), x = this.x + dx, y = this.y + dy;
+      if (this.hasFloor(x, y)) this.to = { x, y, dx, dy };
+    }
+    const q = this.to; if (!q) { this.vx = this.vy = 0; return; }
+    this.vx = q.dx * SPEED; this.vy = q.dy * SPEED;   // 狙いの先読み（spawn の lead）は、歩く形と同じ距離にする
+    this.x += (q.dx * DT) / HOP; this.y += (q.dy * DT) / HOP;
+    if ((q.x - this.x) * q.dx + (q.y - this.y) * q.dy <= 1e-6) { this.x = q.x; this.y = q.y; this.to = null; }
   }
   hit(a) {
     if (this.inv > 0) return; this.inv = INVUL;

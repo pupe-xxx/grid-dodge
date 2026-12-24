@@ -3,6 +3,7 @@
 export const W = 5, H = 7, N = W * H;
 export const DT = 1 / 60;            // 遊びの計算は毎秒 60 回に固定（同じ種・同じ操作なら同じ結果）
 export const SPEED = 2.5;            // 歩く速さ
+export const HOP = 0.11;               // 1 マスずつ動く形（比べる用。?walk=step）：1 マスにかかる時間。2D の実験場（MOVE）と同じ
 export const TIME = 75, HP = 3, INVUL = 1.0;
 export const EDGE = 0.14;            // 足元の中心は、床の縁からこれだけ内側まで
 export const MUZZLE = 0.7;           // 発射口：盤の縁からの距離
