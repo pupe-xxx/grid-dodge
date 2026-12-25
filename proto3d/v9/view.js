@@ -10,6 +10,7 @@ import { light, Post } from "./stage.js";
 import { Robot } from "./robot.js";
 import { Fx } from "./fx.js";
 import { Scenery } from "./scenery.js";
+import { cuttable, cutAim, CUT } from "./cut.js";
 const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches, GREEN = "#3ef08a", BLUE = "#2854d8", MAXN = 460, BIGK = 2.75, WIDE = { flat: 1, ring: 1.12, eight: 1.1, bridge: 1.12, cube: 1.06, flow: 1.08, cars: 1.12 }, HALF = Math.PI / 2, TURN = [-HALF, HALF, 0, Math.PI];
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ease = (u) => 1 - (1 - clamp(u)) ** 3, smooth = (u) => { u = clamp(u); return u * u * (3 - 2 * u); }, back = (u) => { u = clamp(u); return 1 + 2.4 * (u - 1) ** 3 + 1.4 * (u - 1) ** 2; };
 const canvasTex = (w, h, f, rep) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
@@ -66,6 +67,7 @@ export class View {
     // ドーナツの真ん中の機械・後ろから床を削って来る機械・砲台の弾
     const g = (this.core = put(new THREE.Group())), gl = (this.coreGlow = glowMat("#ff5a20", 2)); this.coreIn = build(K, ["core"], gl); g.add(this.coreIn); this.shields = [0, 1, 2].map((k) => { const q = build(K, ["core_shield"], gl); q.rotation.y = (k * Math.PI * 2) / 3; g.add(q); return q; }); g.scale.setScalar(1.75); this.grind = put(drill(3.6)); this.see(this.grind); this.bolt = put(mesh(new THREE.SphereGeometry(0.5, 16, 12), basic(hot(GREEN, 3), { fog: false })));
     this.ex = new Extras(this, s, K, beamTex); this.sce = new Scenery(this, s, K);
+    const P = this.pool, X = this.ex; for (const o of [...P.roll, ...P.drill, ...P.hatch, ...P.mega, ...P.high, ...P.door, ...P.up, ...P.bomb, ...P.push, this.core, this.grind, X.eight, X.train, X.band, ...X.roofs.map((q) => q.g), ...X.coils.map((q) => q.o), ...Object.values(this.sce.G)]) { cuttable(o); (this.tall ??= []).push(o); } this.ahead = V3(); this.cut = CUT;   // 背の高い物だけ。低い棒や球は体を隠さないので、いつもはっきり見せる
   }
   // ---- 床板
   tiles(s) {
@@ -197,8 +199,9 @@ export class View {
     this.rumble += (rum - this.rumble) * Math.min(1, dt * 10); M.end();
     const L = this.lampL.sort((a, b) => a[0].distanceTo(this.at) - b[0].distanceTo(this.at)); this.lamps.forEach((l, i) => { const q = L[i]; if (!q) { l.intensity = 0; return; } l.position.copy(q[0]); l.color.set(q[1]); l.intensity = q[2]; }); this.fx.update(dt); for (const Z of [this.shards, this.rocks]) for (const o of Z) if (o.visible) { const u = o.userData; u.t += dt; u.v.addScaledVector(u.g, -20 * dt); o.position.addScaledVector(u.v, dt); o.rotation.x += dt * 8; o.rotation.y += dt * 6; if (Z === this.shards) o.material.opacity = 1 - u.t; if (u.t > 1.1) o.visible = false; }
     const tile = g.tile, on = tile >= 0 && !shift; this.here.visible = on; if (on) { this.here.position.copy(this.top(tile, 0.1)); this.here.quaternion.copy(this.Q[tile]); this.here.scale.x = this.sx[tile]; } this.dot.visible = this.blob.visible = on; if (on) { const h = Math.max(0, this.th[tile]); for (const [o, y] of [[this.dot, 0.18], [this.blob, 0.14]]) { o.position.copy(v3.set(0, h + y, 0).applyQuaternion(this.rq).add(this.rp)); o.quaternion.copy(this.rq); } this.blob.scale.setScalar(1 - clamp(g.z, 0, 2) * 0.25); }
-    this.fade(dt); this.post.render();
+    this.fade(dt); this.cutNow(g, dt); this.post.render();
   }
+  cutNow(g, dt) { const m = Math.hypot(g.vx, g.vy); v3.set(m > 0.3 ? g.vx / m : 0, 0, m > 0.3 ? -g.vy / m : -1); v3.applyQuaternion(m > 0.3 ? this.rq : this.cq).multiplyScalar(1.5 * S); this.ahead.lerp(v3, dt ? Math.min(1, dt * 9) : 1); v4.set(0, this.me.root.position.y + 1, 0).applyQuaternion(this.rq).add(this.rp); const d = this.r.getPixelRatio(); cutAim(this.cam, v4, this.ahead, this.w * d, this.h * d, !g.trans); }
   fade(dt) { this.ex.veil(this.rp, this.cam.position, dt); for (const o of [...this.pool.high, ...this.pool.mega, ...this.pool.door, ...this.pool.roll]) { if (!o.visible) { o.userData.f = 1; continue; } o.updateMatrixWorld(); const a = o.worldToLocal(v3.copy(this.rp)).z, b = o.worldToLocal(v4.copy(this.cam.position)).z, edge = Math.abs(a) < 2.4 && Math.abs(b) < 5 && Math.abs(v4.x) > Math.abs(b), hide = edge || (a * b < 0 && Math.abs(a) > 0.5 && Math.abs(v3.x) < 9); o.userData.f += ((hide ? 0.14 : 1) - o.userData.f) * Math.min(1, dt * 16); for (const q of o.userData.mats) q.opacity = q.userData.o * o.userData.f; } this.coreIn.visible = Math.hypot(this.cam.position.x, this.cam.position.z) > 9.5; }   // 自分とカメラの間に来た物は透かす
   run(o, a, s, lat, y = 0) { this.sf.trackFrame(a.tr, s, lat, y, o.position, o.quaternion); if (this.sf.closed && !this.sf.shows(a.tr, s)) o.position.set(0, -500, 0); return o; }   // 通り道の s マス目に置く（局所の Z が進む向き）
   lamp(o, c, k, h = 1) { this.lampL.push([v3.set(0, h, 0).applyQuaternion(o.quaternion).add(o.position).clone(), c, k]); }

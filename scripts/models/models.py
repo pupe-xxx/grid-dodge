@@ -232,7 +232,8 @@ def works():   # v9：一方通行の門（3×3 マス。入口が +Y、出口�
         for y in (1.65, -1.65): a.box(.1, 4.2, .16, "steel", at(x * W, y, 2.55, rx=.72 * (1 if y > 0 else -1)), .02)
     for y, c in ((3.3, "green"), (0, "navy"), (-3.3, "navy")): a.box(6.7, .46, .36, c, at(0, y, 4.6), .07)
     g = Part("tunnel__glow"); [g.box(.06, .4, 3.4, "glow", at(x * (W - .22), 3.3, 1.9)) for x in (-1, 1)]; g.box(5.2, .06, .14, "glow", at(0, 3.55, 4.6)); [g.box(.05, 6.0, .06, "glow", at(x * (W - .12), 0, 1.1)) for x in (-1, 1)]
-    P = [(0, -2.0), (1.9, -.1), (.8, -.1), (.8, 1.7), (-.8, 1.7), (-.8, -.1), (-1.9, -.1)]; r = Part("arrow"); r.prism(P, .5, "green"); q = [(x * .8, y * .84 - .03) for x, y in P]; h = Part("arrow__glow"); [h.prism(q, .04, "glow", at(0, 0, z)) for z in (.262, -.262)]
+    P = [(0, -1.6), (1.44, -.1), (.6, -.1), (.6, 1.4), (-.6, 1.4), (-.6, -.1), (-1.44, -.1)]; r = Part("arrow"); r.prism(P, .1, "dark"); q = [(x * .86, y * .88 - .02) for x, y in P]; h = Part("arrow__glow"); h.prism(q, .02, "glow", at(0, 0, .055))   # 門の上枠に載せる看板。表（+Z）だけ緑、裏は灰色で、入れない印の × を付ける
+    [r.box(1.7, .3, .05, "steel", at(0, -.1, -.07) @ Matrix.Rotation(z, 4, "Z")) for z in (pi / 4, -pi / 4)]; [r.box(.14, .14, 1.2, "dark", at(x * .42, .75, -.5), .02) for x in (-1, 1)]
     c = Part("cargo", (0, 0, .5)); c.box(.92, .92, .92, "green", at(0, 0, .5), .07); [c.box(1.0, .16, 1.0, "dark", at(0, y, .5), .04) for y in (-.3, .3)]; c.box(.5, .3, .08, "steel", at(0, 0, 1.0), .02); i = Part("cargo__glow", (0, 0, .5)); [i.box(.03, .3, .4, "glow", at(x * .475, 0, .5)) for x in (-1, 1)]; [i.box(.5, .03, .4, "glow", at(0, y * .475, .5)) for y in (-1, 1)]; i.box(.8, .2, .03, "glow", at(0, 0, .97))
     b = Part("conv"); L, D = S * 9, S * 3
     for y in (-1, 1): b.box(L + .5, .2, .6, "dark", at(0, y * (D / 2 - .02), -.24), .04); b.box(L + .5, .1, .1, "steel", at(0, y * (D / 2 - .02), .1), .02); [b.box(.3, .3, 3.4, "dark", at(x * S, y * 2.9, -2.2), .04) for x in (-4, -1.4, 1.4, 4)]; b.box(L - 2, .16, .16, "steel", at(0, y * 2.9, -2.8), .02)
@@ -258,8 +259,8 @@ def rails():   # v9：並走列車の車両（3×7 マス。前後が Y）・六
     c.box(2.2, 5.6, .9, "dark", at(0, 0, -1.3), .12); [c.box(2.3, .16, .96, "steel", at(0, y, -1.3), .03) for y in (-2, 0, 2)]
     g = Part("car__glow"); [g.box(.04, L - 1.0, .06, "glow", at(x * (W / 2 + .29), 0, -.56)) for x in (-1, 1)]; [g.cyl(.16, .03, "glow", at(x * 3.2, y * (L / 2 + .34), -.42, ax="y" if y > 0 else "-y"), 14) for x in (-1, 1) for y in (-1, 1)]
     p = Part("spring"); A = S / 2 - .05
-    for q in (-1, 1): p.box(2 * A, .2, .16, "yellow", at(0, q * (A - .1), 0), .03); p.box(.2, 2 * A, .16, "yellow", at(q * (A - .1), 0, 0), .03)
-    for q in (-.5, 0, .5): p.box(2 * A, .09, .1, "steel", at(0, q, 0)); p.box(.09, 2 * A, .1, "steel", at(q, 0, 0))
+    for q in (-1, 1): p.box(2 * A, .2, .16, "dark", at(0, q * (A - .1), 0), .03); p.box(.2, 2 * A, .16, "dark", at(q * (A - .1), 0, 0), .03)
+    for q in (-.5, 0, .5): p.box(2 * A, .09, .1, "dark", at(0, q, 0)); p.box(.09, 2 * A, .1, "dark", at(q, 0, 0))
     h = Part("spring__glow"); [h.box(2 * A - .1, .07, .02, "glow", at(0, q * (A - .1), .09)) for q in (-1, 1)]; [h.box(.07, 2 * A - .1, .02, "glow", at(q * (A - .1), 0, .09)) for q in (-1, 1)]
     k = Part("spring_coil"); n = 44; T = 4; R = []   # 高さ 1 に作り、縦に伸び縮みさせて使う
     for i in range(n + 1): w = T * 2 * pi * i / n; z = i / n; R.append([((.42 + .07 * C(v)) * C(w), (.42 + .07 * C(v)) * SN(w), z + .05 * SN(v)) for v in (0, pi / 2, pi, 3 * pi / 2)])
