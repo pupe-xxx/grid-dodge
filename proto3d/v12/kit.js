@@ -2,8 +2,8 @@
 // Blender で作った形と、焼いた表面（色・凹凸・ざらつき）を読む。光る所は glow の材質で、使う側が色を決める
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-const URLS = import.meta.glob(["./assets/*.{webp,glb}", "../v10/assets/*.webp", "!../v10/assets/claw*", "../v9/assets/*.webp", "../v7/assets/{yard,power}*.webp", "../v6/assets/*.webp", "../v5/assets/*.webp", "../v4/assets/*.webp", "!../v4/assets/saw*"], { eager: true, query: "?url", import: "default" }), url = (f) => URLS["./assets/" + f] || URLS["../v10/assets/" + f] || URLS["../v9/assets/" + f] || URLS["../v7/assets/" + f] || URLS["../v6/assets/" + f] || URLS["../v5/assets/" + f] || URLS["../v4/assets/" + f];   // 前の版と同じ物は、前の置き場から読む
-export const SETS = ["drill", "hatch", "roller", "sled", "wall", "hammer", "spears", "tile", "props", "robot", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails", "haul", "gates", "horn", "wire"];
+const URLS = import.meta.glob(["./assets/*.{webp,glb}", "!./assets/{gates,horn,wire}*", "../v10/assets/*.webp", "!../v10/assets/{claw,gates}*", "../v9/assets/*.webp", "../v7/assets/{yard,power}*.webp", "../v6/assets/*.webp", "../v5/assets/*.webp", "../v4/assets/*.webp", "!../v4/assets/saw*"], { eager: true, query: "?url", import: "default" }), url = (f) => URLS["./assets/" + f] || URLS["../v10/assets/" + f] || URLS["../v9/assets/" + f] || URLS["../v7/assets/" + f] || URLS["../v6/assets/" + f] || URLS["../v5/assets/" + f] || URLS["../v4/assets/" + f];   // 前の版と同じ物は、前の置き場から読む
+export const SETS = ["drill", "hatch", "roller", "sled", "wall", "hammer", "spears", "tile", "props", "robot", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails", "haul", "chain"];
 const tl = new THREE.TextureLoader(), gl = new GLTFLoader(), tex = async (f, srgb) => { const t = await tl.loadAsync(url(f)); t.flipY = false; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
 export async function loadKit(onStep = () => {}) {
   const K = { parts: {}, mats: {} }; let n = 0; K.rubber = await tex("rubber.webp", true);   // 工場のベルトのゴム（ambientCG Rubber004、CC0）

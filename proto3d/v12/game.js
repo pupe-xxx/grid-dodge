@@ -1,12 +1,13 @@
 // 続けて遊ぶ計算だけ（画面も音も知らない）。step() を毎秒 60 回呼ぶ。起きた事は out に積む
-import { DT, SPEED, HP, INVUL, EDGE, AIR, PEAK, BUFFER, DUCK_IN, DUCK_SPEED, GRACE, T, PLAN, MUZZLE, PAD_TIME, BREATH, HIGH_ITEM, SLIDE, SINK_WARN, RISE, SHIFT, SWAP, COMBO, ORDER, ROLE, DECKCARDS, SECT, LANES, CUBE, WARN, MINWARN, TWOWAY, CEIL, DECK, SHAKE, FLOW, CARS, TURN_WARN, TURN_REST, WIDER, pace, beat } from "./rules.js";
+import { DT, SPEED, HP, INVUL, EDGE, AIR, PEAK, BUFFER, DUCK_IN, DUCK_SPEED, GRACE, T, PLAN, MUZZLE, PAD_TIME, BREATH, HIGH_ITEM, SLIDE, SINK_WARN, RISE, SHIFT, SWAP, COMBO, ORDER, ROLE, DECKCARDS, SECT, LANES, CUBE, WARN, MINWARN, TWOWAY, CEIL, DECK, SHAKE, FLOW, CARS, pace, beat } from "./rules.js";
 import { rng } from "./rng.js";
 import { Floor } from "./floor.js";
 import { makeAttack, touches, plan } from "./danger.js";
 import { DX, DY, deckStart, carStart } from "./surface.js";
-import { load, goals, GOAL, GOALX, RUN, HALLS, HUB, GATEKIND, GATEMODE, GATE_S, LOOP, routeAt, routeS } from "./stages.js";
+import { load, goals, GOAL, GOALX, RUN, HUB } from "./stages.js";
+import { chainNew, chainStep, chainAims, cellAt } from "./chain.js";
 import { follow, act } from "./pilot.js";
-const CARDS = { eight: ["gate", "gate", "gate", "gate", "gate", "path", "path", "path", "here", "here"], flow: ["here", "path", "path", "path", "path", "gate", "gate", "gate"], cars: ["here", "here", "path", "path", "path", "gate", "gate", "gate"], cube: ["here", "here", "path", "path", "path", "gate", "gate", "gate", "gate"] };   // 床ごとの、攻撃の役割の割合
+const CARDS = { flow: ["here", "path", "path", "path", "path", "gate", "gate", "gate"], cars: ["here", "here", "path", "path", "path", "gate", "gate", "gate"], cube: ["here", "here", "path", "path", "path", "gate", "gate", "gate", "gate"] };   // 床ごとの、攻撃の役割の割合
 const FALL = 0.6, HOLE = 13, mod = (a, n) => ((a % n) + n) % n, cp = (p) => ({ f: p.f, x: p.x, y: p.y }), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export class Game {
   // lv＝こなした数から始める、at＝順番の何番目から、level＝難しさ、endless＝当たっても終わらず、16 秒ごとに次へ、tough＝当たっても終わらない
@@ -23,18 +24,18 @@ export class Game {
   get dead() { return this.goals.length - this.left.length; }
   // ---- 床の入れ替え
   enter() {
-    const [kind, k] = RUN[this.run % RUN.length], L = load(kind, k), sf = (this.sf = L.sf); sf.now = this.t; const t1 = this.t + (this.trans ? SHIFT - SWAP : 0); if (kind === "bridge") deckStart(t1); if (kind === "cars") carStart(t1 + 1); this.marks = L.L; this.fl = new Floor(sf, L.solid); this.gateN = 0; this.land = [...L.solid.keys()].filter((c) => L.solid[c]); this.stage = kind; this.map = k; this.hub = kind === "eight" ? HUB.map(([i, j]) => sf.c(0, i, j)) : []; this.hubD = kind === "eight" ? sf.field(this.hub, (c) => !!L.solid[c]) : null; this.armed = false; this.fixed = kind === "bridge" ? CEIL.map((y, k2) => ({ type: "ceil", y, half: T.ceil.half, id: -1 - k2, at: 0, end: Infinity, cells: [] })) : [];
+    const [kind, k] = RUN[this.run % RUN.length], L = load(kind, k), sf = (this.sf = L.sf); sf.now = this.t; const t1 = this.t + (this.trans ? SHIFT - SWAP : 0); if (kind === "bridge") deckStart(t1); if (kind === "cars") carStart(t1 + 1); this.marks = L.L; this.fl = new Floor(sf, L.solid); this.gateN = 0; this.land = [...L.solid.keys()].filter((c) => L.solid[c]); this.stage = kind; this.map = k; this.hub = kind === "eight" ? HUB.map(([i, j]) => sf.c(0, i, j)) : []; this.fixed = kind === "bridge" ? CEIL.map((y, k2) => ({ type: "ceil", y, half: T.ceil.half, id: -1 - k2, at: 0, end: Infinity, cells: [] })) : [];
     this.p = kind === "ring" ? { f: 0, x: 0.5, y: 2.5 } : kind === "bridge" ? { f: 0, x: DECK.x0 - 1.5, y: 7.5 } : kind === "cars" ? { f: 0, x: 1.5, y: CARS.H / 2 } : kind === "flow" ? { f: 0, x: 4.5, y: 1.5 } : { f: 0, x: sf.W / 2, y: sf.H / 2 }; this.vx = this.vy = this.mx = this.my = this.cx = this.cy = this.dv = this.fx = this.z = this.air = this.duck = 0; this.way = this.keep = null; this.leap = -1; this.safe = this.cell; if (kind === "ring") this.ringInit(); this.begin(); this.out.push({ e: "swap", yaw: ["ring", "bridge", "cars"].includes(kind) ? Math.PI / 2 : 0 });
   }
   begin() {   // 今の床で、次の目標を始める
-    const [g, L, dock] = goals(this.stage, this.map, this.marks, this.sf, rng(this.seed + this.run * 131, 20)); this.goal = g; this.g = { ...GOAL[g], ...GOALX[this.stage] }; this.goals = L; this.dock = dock; this.hold = null; this.mt = this.t; this.mhits = this.stat.hits; this.kinds = 3; this.kt = this.t; this.plot = null; const t = this.t + (this.t ? BREATH * 0.6 : BREATH); this.next = t; this.gateT = -9; this.padT = -9; this.floorAt = t + 3.5; this.ft = 0; this.floorKind = null; this.leg = { from: 0 }; this.landed = 0; this.quake = { n: 0, at: t - 2, dead: 0, due: false }; this.cards = []; const back = this.endless && this.seed % 2 ? 1 : 0; this.loop = g === "loops" ? { leg: back, turnAt: 0, flip: true, s: back * LOOP } : null; if (g === "shoot") this.nextCell(); this.out.push({ e: "mission" });
+    const [g, L, dock] = goals(this.stage, this.map, this.marks, this.sf, rng(this.seed + this.run * 131, 20)); this.goal = g; this.g = { ...GOAL[g], ...GOALX[this.stage] }; this.goals = L; this.dock = dock; this.hold = null; this.mt = this.t; this.mhits = this.stat.hits; this.kinds = 3; this.kt = this.t; this.plot = null; const t = this.t + (this.t ? BREATH * 0.6 : BREATH); this.next = g === "chain" ? this.t + 0.1 : t; this.gateT = -9; this.padT = -9; this.floorAt = t + 3.5; this.ft = 0; this.floorKind = null; this.leg = { from: 0 }; this.landed = 0; this.quake = { n: 0, at: t - 2, dead: 0, due: false }; this.cards = []; this.loop = g === "chain" ? chainNew() : null; if (g === "shoot") this.nextCell(); this.out.push({ e: "mission" });
   }
   done() {
     this.lv++; this.stat.missions.push([this.goal, +(this.t - this.mt).toFixed(1), this.stat.hits - this.mhits]); if (this.hp < HP) { this.hp++; this.out.push({ e: "heal" }); } this.out.push({ e: "done" }); this.attacks = []; this.plot = null; this.on = null; this.hold = null; this.way = this.keep = null;
     this.trans = { kind: "shift", t0: this.t, dur: SHIFT, from: cp(this.p), sf: this.sf, z: this.z }; this.out.push({ e: "shift", next: RUN[(this.run + 1) % RUN.length][0] });
   }
   transStep() {
-    const q = this.trans, u = (this.t - q.t0) / q.dur; if (!q.swapped && this.t - q.t0 >= SWAP) { q.swapped = true; this.run++; this.enter(); } if (u >= 1) { this.trans = null; this.mt = this.t; this.next = this.t + 0.7; this.out.push({ e: "land", big: true }); }
+    const q = this.trans, u = (this.t - q.t0) / q.dur; if (!q.swapped && this.t - q.t0 >= SWAP) { q.swapped = true; this.run++; this.enter(); } if (u >= 1) { this.trans = null; this.mt = this.t; this.next = this.t + (this.loop ? 0.1 : 0.7); this.out.push({ e: "land", big: true }); }
   }
   hasFloor(p) { return this.fl.under(p, this.t) >= 0; }
   probe(dx, dy) { const q = cp(this.p); this.sf.step(q, dx, dy); return this.hasFloor(q); }
@@ -62,9 +63,8 @@ export class Game {
     if (this.air) return this.go(dx, dy);   // 跳んでいる間は、床の外へも出られる。1 マスの穴なら向こうに届く
     const ok = this.free() ? (x, y) => this.free(x, y) : (x, y) => this.probe(x, y); if (ok(dx, dy)) return this.go(dx, dy); if (ok(dx, 0)) this.go(dx, 0); else this.vx = 0; if (ok(0, dy)) this.go(0, dy); else this.vy = 0;
   }
-  falling() { this.fall -= DT; this.z = -22 * (FALL - this.fall) ** 2; if (this.fall > 0) return; this.fall = 0; this.z = 0; this.stat.falls++; if (this.loop) { const q = routeAt(this.loop.s); this.p = { f: 0, x: q.x + this.sf.W / 2, y: q.y + this.sf.H / 2 }; this.p = this.sf.at(this.near()); } else this.p = this.sf.at(this.near(true)); this.air = 0;   // 8 の字は、つないだ線の続きへ戻す（先へ戻すと、線が途切れて進めなくなる）
-    this.dv = 0; this.way = this.keep = null; this.inv = 0; if (!this.trans) this.hit("fall", null); this.inv = 1.6; const q = this.loop && this.gate(); if (q) q.st = 0, q.inn = false; this.out.push({ e: "back" }); }
-  get lost() { const L = this.loop; if (!L || this.trans) return false; const q = routeAt(L.s); return Math.hypot(q.x + this.sf.W / 2 - this.p.x, q.y + this.sf.H / 2 - this.p.y) > 7; }   // 8 の字：つないだ線の続きから離れている
+  falling() { this.fall -= DT; this.z = -22 * (FALL - this.fall) ** 2; if (this.fall > 0) return; this.fall = 0; this.z = 0; this.stat.falls++; if (this.loop) this.p = this.sf.at(cellAt(this.sf, Math.min(64, this.loop.k * 8))); else this.p = this.sf.at(this.near(true)); this.air = 0;   // 8 の字は、今の金具に向かえる区間の始めへ戻す
+    this.dv = 0; this.way = this.keep = null; this.inv = 0; if (!this.trans) this.hit("fall", null); this.inv = 1.6; this.out.push({ e: "back" }); }
   near(calm) {   // 近くの、しばらく動かない床
     const t = this.t, sf = this.sf, p = this.p; if (this.stage === "cars") return sf.N + clamp(Math.floor((p.x + 0.5) / (CARS.w + 1)), 0, CARS.n - 1) * sf.dn + ((CARS.h - 1) / 2) * CARS.w + 1; let b = -1, d = 1e9; for (let c = 0; c < sf.N; c++) { if (!this.fl.solid(c, t)) continue; const q = sf.at(c), ring = sf.kind === "ring"; if (!ring && !this.fl.steady(c, t)) continue; if (this.stage === "bridge" && q.x > sf.W / 2 !== !!this.leg.from) continue; if (this.fl.slides.some((s) => Math.floor(s.row ? q.y : q.x) === s.k)) continue; let l = sf.near(p, q) ? sf.dist(p, q) : 9 + sf.dist({ ...p, f: q.f }, q); if (ring && this.fl.a[c] - t < 4.5) l += 40; if (calm && this.attacks.some((a) => a.cells.some((z) => z.c === c && z.b > t && z.a < t + 1.3))) l += 6; if (l < d) { d = l; b = c; } } return b < 0 ? this.safe : b;
   }
@@ -74,35 +74,13 @@ export class Game {
   aims(bot) {
     const sf = this.sf, k = this.goal; if (this.hold) return this.dock >= 0 ? [{ q: this.hold, c: this.dock, cells: [this.dock], kind: "dock" }] : [];
     if (k === "relay") { const q = this.left[0]; return q ? [{ q, c: q.c, cells: [q.c], kind: "pole" }] : []; }
-    if (k === "loops") {   // 線から離れたら、門でなく線の続きを指す。自動の手は、いつも線に沿って走る
-      const L = this.loop, q = this.gate(), g = q ? GATE_S[q.k] : L.leg ? 0 : LOOP, v = L.leg ? -1 : 1, far = Math.abs(g - L.s); if (!this.lost && (!bot || far < 6)) return this.seq().slice(0, 1);
-      for (let e = this.lost ? 0 : 4; e < far + 1; e++) { const z = routeAt(L.s + v * Math.min(e, far)), x = z.x + sf.W / 2, y = z.y + sf.H / 2, cells = [...Array(sf.N).keys()].filter((c) => { const a = sf.at(c); return Math.hypot(a.x - x, a.y - y) < 1.3 && this.fl.solid(c, this.t); }); if (cells.length) return [{ q: this, c: cells[Math.floor(cells.length / 2)], cells, kind: "hub" }]; }
-      return this.seq().slice(0, 1);
-    }
+    if (k === "chain") return chainAims(this, bot);
     return this.left.filter((q) => q.c >= 0).map((q) => ({ q, c: q.c, cells: q.cells || [q.c], kind: k }));
-  }
-  // 8 の字：次に通る門（この向きの 4 つを抜けたら null＝真ん中へ戻る）と、その先に踏む所の並び
-  gate() { const L = this.loop; return this.goals.slice(L.leg * 4, L.leg * 4 + 4).find((q) => !q.done) || null; }
-  get rest() { const L = this.loop; return !!L && L.turnAt > 0 && this.t < L.turnAt + TURN_REST; }   // 折り返しの間は、門の攻撃・輪を回る棒・貨車を新しく出さない
-  seq() {
-    const L = this.loop, out = [], hub = { q: { c: this.hub[4] }, c: this.hub[4], cells: this.hub, kind: "hub" }, add = (leg) => { for (const q of this.goals.slice(leg * 4, leg * 4 + 4)) if (!q.done) { if (!q.st) out.push({ q, c: q.c, cells: q.front, kind: "gate" }); out.push({ q, c: q.c, cells: q.exit, kind: "gate" }); } out.push(hub); }; add(L.leg); if (!L.leg) add(1); return out;
-  }
-  loopStep(c) {
-    const L = this.loop, t = this.t, p = this.p, q = this.gate(); if (L.leg && !L.flip && t >= L.turnAt) { L.flip = true; this.out.push({ e: "flip" }); }
-    // 道の続きから 6 マス先までだけを読む（角を斜めに跳ぶ分の余裕）。輪を飛ばして門だけを通っても、進んだ事にも抜けた事にもならない
-    const x = p.x - this.sf.W / 2, y = p.y - this.sf.H / 2, g = q ? GATE_S[q.k] : L.leg ? 0 : LOOP, [s, w] = L.leg ? routeS(x, y, Math.max(g, L.s - 6), L.s) : routeS(x, y, L.s, Math.min(g, L.s + 6)); if (w < 2.4) L.s = L.leg ? Math.min(L.s, s) : Math.max(L.s, s); const here = Math.abs(L.s - g) < (q ? 0.4 : 1.9);
-    if (!q) {   // 4 つ抜けたら、真ん中の 3×3 へ戻る。行きの後は 2 秒で全部の門が反転し、帰りの後は達成
-      if (c < 0 || this.air || !here || !this.hub.includes(c)) return; if (L.leg) { L.s = 0; return this.done(); }
-      L.leg = 1; L.s = LOOP; L.turnAt = t + TURN_WARN; L.flip = false; this.quake.due = false; this.quake.at = Math.max(this.quake.at, L.turnAt + TURN_REST - SHAKE.eight.min); if (this.plot?.role === "gate") this.plot = null; this.out.push({ e: "turnback" }); return;
-    }
-    if (!L.flip) return;
-    const u = (p.x - q.x) * DX[q.d] + (p.y - q.y) * DY[q.d], l = q.d >= 2 ? p.x - q.x : p.y - q.y, o = Math.floor(u + 0.5); if (Math.abs(l) > 1.5 || o < -2 || o > 1) q.st = 0; else if (o === -2) q.st = 1; else if (u >= 0.95 && q.st && here) { q.done = true; q.inn = false; L.s = g; this.out.push({ e: "goal", q }); return; }   // 門：手前から入って、出口まで抜けたら済み。裏から入っても数えない
-    const inn = !!q.st && o >= -1; if (inn !== !!q.inn) { q.inn = inn; this.out.push({ e: "gate", q }); }
   }
   goalStep() {
     const c = this.tile, k = this.goal; this.on = null; if (this.endless) return; if (c >= 0 && (c < this.sf.N || this.stage === "cars") && !this.air) this.safe = c;
     if (k === "relay") { if (c < 0 || this.air || c >= this.sf.N) return; const e = this.p.x > this.sf.W / 2 ? 1 : 0; if (e !== this.leg.from) { this.leg.from = e; this.landed++; } const q = this.left[0]; if (q && c === q.c) this.finish(q); return; }
-    if (k === "loops") return this.loopStep(c);
+    if (k === "chain") { chainStep(this); if (this.loop.k > 7 && c >= 0 && !this.air && this.t > this.loop.ct + 0.5 && this.hub.includes(c)) this.done(); return; }   // 全部閉じて、真ん中へ戻ったら達成
     const q = c < 0 ? null : this.goals.find((g) => !g.done && g.c === c);
     if (k === "shoot") { for (const g of [...this.goals.filter((g) => !g.done && g.c >= 0).slice(0, 1).map((g) => ["c", g]), ...(this.dock >= 0 ? [["dock", this]] : [])]) if (this.fl.a[g[1][g[0]]] - this.t < 1.2) g[1][g[0]] = this.ahead(9); }   // 床が削れてくる前に、先へ移る
     if (q && k === "collect" && (!q.high || this.z > HIGH_ITEM)) return this.finish(q); if (q && (k === "light" || k === "lamps") && !this.air) return this.finish(q);
@@ -133,11 +111,10 @@ export class Game {
   // 見つけた道を本物と同じ動きの計算でなぞって、1 回も当たらない時だけ出す。two＝始めの動きが違う逃げ道が 2 本以上ある時だけ
   ghost(f, fresh) { const g = Object.create(Game.prototype); Object.assign(g, this); g.p = cp(this.p); g.sf = Object.create(this.sf); g.fl = f.copy(); g.fl.sf = g.sf; g.goals = []; g.dock = -1; g.out = []; g.stat = { falls: 0, floor: {} }; g.attacks = this.attacks.filter((b) => b.end > this.t).concat(fresh); g.leap = -1; g.keep = null; return g; }
   shadow(mx, my, jump, duck) { this.n++; this.t = this.n * DT; this.sf.now = this.t; this.floorStep(); this.inp = [mx, my]; this.move(...this.inp, jump, duck); this.out.length = 0; if (this.fall) return true; for (const a of this.attacks) if (touches(a, this)) return true; for (const a of this.fixed) if (touches(a, this)) return true; return false; }
-  accept(f, fresh = [], two = false) {   // 左右で避け方が違う物（split）は、跳ぶ側だけ・しゃがむ側だけの、どちらでも逃げ道がある時だけ出す
-    const sides = fresh.some((a) => a.type === "split") ? ["low", "high"] : [];
+  accept(f, fresh = [], two = false) {
     const t0 = performance.now(), end = this.t + PLAN.react; let ok = false; for (const [mx, my] of [this.inp, [0, 0]]) {
       const g = this.ghost(f, fresh); let bad = false; g.inp = [mx, my]; for (let k = 0; !bad && k < 90 && (g.t < end - 1e-6 || g.air); k++) bad = g.shadow(...g.inp, ...act(g, g.attacks, undefined, 0, 0.12)); if (bad) { if (!mx && !my) break; continue; }
-      const until = g.t, way = plan({ sf: g.sf, t: g.t, p: g.p, fl: g.fl, known: g.attacks.filter((a) => a.end > g.t), score: this.score(), two }); if (!way || (two && way.ways < 2)) break; if (sides.some((m) => !plan({ sf: g.sf, t: g.t, p: g.p, fl: g.fl, known: g.attacks.filter((a) => a.end > g.t).map((a) => (a.type === "split" ? { ...a, cells: a.cells.map((q) => (q.m === m ? q : { ...q, k: "full" })) } : a)) }))) break;
+      const until = g.t, way = plan({ sf: g.sf, t: g.t, p: g.p, fl: g.fl, known: g.attacks.filter((a) => a.end > g.t), score: this.score(), two }); if (!way || (two && way.ways < 2)) break;
       g.way = way; g.keep = null; for (let k = 0; !bad && g.t < way.end; k++) bad = g.shadow(...follow(g)); if (bad) { this.stat.ghostBad = (this.stat.ghostBad || 0) + 1; break; } this.way = way; this.keep = { until, mx, my }; this.leap = -1; this.fl = f; ok = true; break;
     }
     const ms = performance.now() - t0; this.stat.planMs = Math.max(this.stat.planMs, ms); this.stat.planN++; this.stat.planSum += ms; return ok;
@@ -148,35 +125,33 @@ export class Game {
       const row = r() < 0.5, k = r.int(W), dir = r() < 0.5 ? 1 : -1, all = [...Array(W).keys()], can = (s) => { const L = all.map((q) => f.line(s, q)); return L.every((c) => f.steady(c, t)) && L.filter((c) => f.solid(c, t)).length > 4 && !(keep.has(L[W - 1]) && f.solid(L[W - 1], t)); }; if (f.slides.length || !can({ row, k, dir })) return false;
       f.addSlide(row, k, dir, t + 1.25); if (P.p > 0.3 && r() < 0.5) { const k2 = k < 7 ? k + 2 : k - 2; if (can({ row, k: k2, dir: -dir })) f.addSlide(row, k2, -dir, t + 1.25); } if (!this.accept(f)) return false; this.count("slide"); this.out.push({ e: "slide" }); return true;
     }
-    const narrow = this.stage === "eight" || this.stage === "bridge", m = sf.at(narrow ? r.pick(this.land) : sf.c(this.p.f, r.int(W), r.int(sf.H))), kind = r.int(narrow ? 2 : 3), stay = 1.6 + r() * 1.4; let L = []; for (let c = 0; c < sf.N; c++) { const q = sf.at(c); if (q.f !== m.f) continue; const dx = Math.abs(q.x - m.x), dy = Math.abs(q.y - m.y); if (kind === 0 ? Math.max(dx, dy) <= 1 : kind === 1 ? (dx === 0 || dy === 0) && dx + dy <= 3 : dy === 0) L.push([c, kind === 2 ? q.x : dx + dy]); }
+    const narrow = this.stage === "bridge", m = sf.at(narrow ? r.pick(this.land) : sf.c(this.p.f, r.int(W), r.int(sf.H))), kind = r.int(narrow ? 2 : 3), stay = 1.6 + r() * 1.4; let L = []; for (let c = 0; c < sf.N; c++) { const q = sf.at(c); if (q.f !== m.f) continue; const dx = Math.abs(q.x - m.x), dy = Math.abs(q.y - m.y); if (kind === 0 ? Math.max(dx, dy) <= 1 : kind === 1 ? (dx === 0 || dy === 0) && dx + dy <= 3 : dy === 0) L.push([c, kind === 2 ? q.x : dx + dy]); }
     L = L.filter(([c]) => { const q = sf.at(c); return f.solid(c, t) && f.steady(c, t) && !keep.has(c) && !f.slides.some((s) => Math.floor(s.row ? q.y : q.x) === s.k); }); if (this.stage === "bridge") { const E = L.filter(([c]) => [DECK.x0 - 1, DECK.x0 + DECK.w].includes(c % W)); if (E.length > 2) return false; } if (L.length < 3) return false; for (const [c, d] of L) f.sink(c, t + SINK_WARN + d * 0.12, t + SINK_WARN + d * 0.12 + stay); if (!this.accept(f)) return false; this.count("sink"); this.out.push({ e: "sinks" }); return true;
   }
   count(k) { this.stat.floor[k] = (this.stat.floor[k] || 0) + 1; }
   // ---- 攻撃を出す係：役割の札を 1 枚ずつめくり、間をあけて 1 組ずつ出す。1 回に 1 案だけ調べる（重い計算を固めない）
   direct() {
-    if (this.fall || this.n % 3 || this.trans) return; const P = this.pace, t = this.t, O = ORDER[this.stage]; if (this.kinds < O.length && t - this.kt > 7) { this.kt = t; this.kinds++; }
-    if (!this.rest) { if (this.stage === "eight" && this.train()) return; if (SHAKE[this.stage] && this.shake()) return; }
+    if (this.fall || this.n % 3 || this.trans || this.loop) return; const P = this.pace, t = this.t, O = ORDER[this.stage]; if (this.kinds < O.length && t - this.kt > 7) { this.kt = t; this.kinds++; }
+    if (SHAKE[this.stage] && this.shake()) return;
     if (!this.plot) {
-      const pickQ = this.stage === "eight" && t >= this.next - 0.5 ? this.toward() : null; if (pickQ || t >= this.next) { this.plot = pickQ ? { role: "gate", k: 0, q: pickQ } : { role: this.card(), k: 0 }; if (this.rest && this.plot.role === "gate") this.plot.role = "path"; this.next = t + ((WIDER[this.stage] || 1) * (0.8 + 0.4 * this.r())) / (1 / P.every + 1 / P.bar); }
+      if (t >= this.next) { this.plot = { role: this.card(), k: 0 }; this.next = t + (0.8 + 0.4 * this.r()) / (1 / P.every + 1 / P.bar); }
       else if (t >= this.floorAt && !["ring", "flow", "cars"].includes(this.stage)) { if (this.floorPlot() || ++this.ft > 26) { this.floorKind = null; this.floorAt = t + P.floor * (0.7 + 0.6 * this.r()); this.ft = 0; } return; }
       if (!this.plot) return this.keepWay();
     }
-    const w = this.plot, L = this.candidate(w), k = w.k++, two = !!L && TWOWAY.includes(L[0].type); if (L && L.every((a) => this.fits(a, L)) && !this.crowd(L) && this.accept(this.fl, L, two)) { const grp = ++this.id; for (const a of L) { a.id = ++this.id; a.grp = grp; a.role = w.role; this.attacks.push(a); this.stat.by[a.type] = (this.stat.by[a.type] || 0) + 1; this.out.push({ e: "warn", a, first: a === L[0] }); this.log.push([+t.toFixed(2), a.type]); } this.stat.role[w.role] = (this.stat.role[w.role] || 0) + 1; if (w.gate) this.gateT = t; if (L[0].type === "split") w.q.sp = t; if (w.land) this.gateN = w.land; if (w.ring) this.crossN++; if (L.length > 1) this.next += (L.length - 1) * 0.35; this.plot = null; return; }
+    const w = this.plot, L = this.candidate(w), k = w.k++, two = !!L && TWOWAY.includes(L[0].type); if (L && L.every((a) => this.fits(a, L)) && !this.crowd(L) && this.accept(this.fl, L, two)) { const grp = ++this.id; for (const a of L) { a.id = ++this.id; a.grp = grp; a.role = w.role; this.attacks.push(a); this.stat.by[a.type] = (this.stat.by[a.type] || 0) + 1; this.out.push({ e: "warn", a, first: a === L[0] }); this.log.push([+t.toFixed(2), a.type]); } this.stat.role[w.role] = (this.stat.role[w.role] || 0) + 1; if (w.gate) this.gateT = t; if (w.land) this.gateN = w.land; if (w.ring) this.crossN++; if (L.length > 1) this.next += (L.length - 1) * 0.35; this.plot = null; return; }
     if (w.k >= 13) { this.plot = null; this.stat.skipped++; }
   }
-  // 8 の字：左右で避け方が違う門へ、今まさに向かっているか（このまま進むと 1.4 秒後に門のすぐ手前に居る）。1 つの門へ出すのは 4 秒に 1 回まで
-  toward() { if (this.rest || Math.hypot(this.mx, this.my) < 1.2) return null; const q = this.gate(); if (!q || GATEKIND[q.k] !== "split" || this.t - (q.sp ?? -9) < 4 || this.sf.dist(this.sf.at(q.c), this.p) >= 9) return null; const p = this.foresee().at(1.4), u = (p.x - q.x) * DX[q.d] + (p.y - q.y) * DY[q.d], l = Math.abs(q.d >= 2 ? p.x - q.x : p.y - q.y); return l < 1.5 && u > -5 && u < 0.5 ? q : null; }
-  card() { if (!this.cards.length) for (let k = 0; k < 40; k++) { const L = [...(CARDS[this.stage] || DECKCARDS)]; for (let i = L.length - 1; i > 0; i--) { const j = this.r.int(i + 1); [L[i], L[j]] = [L[j], L[i]]; } this.cards = L; const all = [...this.lastRole.split(","), ...L]; if (all.every((q, i) => i < 2 || this.stage === "eight" || !(q === all[i - 1] && q === all[i - 2]))) break; } const q = this.cards.shift(); this.lastRole = `${this.lastRole.split(",").pop()},${q}`; return q; }   // 同じ役割は続けて 2 組まで
+  card() { if (!this.cards.length) for (let k = 0; k < 40; k++) { const L = [...(CARDS[this.stage] || DECKCARDS)]; for (let i = L.length - 1; i > 0; i--) { const j = this.r.int(i + 1); [L[i], L[j]] = [L[j], L[i]]; } this.cards = L; const all = [...this.lastRole.split(","), ...L]; if (all.every((q, i) => i < 2 || !(q === all[i - 1] && q === all[i - 2]))) break; } const q = this.cards.shift(); this.lastRole = `${this.lastRole.split(",").pop()},${q}`; return q; }   // 同じ役割は続けて 2 組まで
   keepWay() { if (this.way && this.stage === "ring" && this.way[this.way.length - 1].t < this.t + 1.6) this.accept(this.fl); }
   combo(gate) { const n = this.barN++; if (n < 3 && this.lv < 2 && this.level < 2) return [["low"], ["high"], ["wave"]][n]; const u = this.r(), p = this.pace.p, a = Math.max(0.05, 0.4 - p * 0.5), b = Math.max(0.35, 0.95 - p * 0.55), L = COMBO[u < a ? 0 : u < b || (this.stage === "ring") ? 1 : 2]; for (let k = 0; k < 6; k++) { const q = this.r.pick(L); if (gate ? q[0] !== "low" : q[0] !== "wave") return q; } return this.r.pick(L); }   // 目標の手前＝衝撃波・くぐる壁から、通り道＝とげの棒から始まる組
   // このまま進むと、いつどこに居るか（0.1 秒おき、4 秒先まで）。向かっている目標を見分け、そこへ（見通せる所はまっすぐ）走り、着いたら次の目標へ
   foresee() {
     if (this.stage === "bridge") return this.foreseeDeck();
-    const sf = this.sf, fl = this.fl, t = this.t, v = Math.hypot(this.mx, this.my), p0 = cp(this.p), solid = (c) => c >= 0 && (c >= sf.N || fl.solid(c, t)), out = [p0], route = []; const seq = this.goal === "loops" ? this.seq() : null; let aims = this.aims(), c = this.on2(p0), first = 0; if (c < 0) c = this.safe;
+    const sf = this.sf, fl = this.fl, t = this.t, v = Math.hypot(this.mx, this.my), p0 = cp(this.p), solid = (c) => c >= 0 && (c >= sf.N || fl.solid(c, t)), out = [p0], route = []; let aims = this.aims(), c = this.on2(p0), first = 0; if (c < 0) c = this.safe;
     const down = (D, q, d0) => { let b = -1, bd = 0, w = 1; for (let d = 0; d < 4; d++) { let e = sf.live(q, d), z = d, k = 1; if (e >= 0 && !solid(e)) { z = sf.ldir(q, d); e = sf.live(e, z); k = 2; } if (e >= 0 && solid(e) && D[e] < D[q] && (b < 0 || D[e] < D[b] || (D[e] === D[b] && d === d0))) { b = e; bd = d; w = k; } } return b < 0 ? null : [b, w, bd]; };
-    for (let n = 0; n < (seq ? 5 : 3) && aims.length && route.length < 12; n++) {
+    for (let n = 0; n < 3 && aims.length && route.length < 12; n++) {
       let D = null, A = aims, q = c, d0 = -1; if (!n && v >= 1.5 && aims.length > 1) { let bs = 1e9; for (const a of aims) { const E = sf.field(a.cells, solid); if (E[c] > 900) continue; let q2 = c, hx = 0, hy = 0; for (let k = 0; k < 3; k++) { const z = down(E, q2, -1); if (!z) break; if (sf.at(q2).f === p0.f) { hx += DX[z[2]] * z[1]; hy += DY[z[2]] * z[1]; } q2 = z[0]; } const s = E[c] - (5 * (hx * this.mx + hy * this.my)) / (v * (Math.hypot(hx, hy) || 1)); if (s < bs) { bs = s; D = E; A = [a]; } } } D ??= sf.field(aims.flatMap((a) => a.cells), solid); if (D[c] > 900) break;
-      while (D[q] > 0 && route.length < 16) { const z = down(D, q, d0); if (!z) break; route.push(z); d0 = sf.ldir(q, z[2]); q = z[0]; } if (!n) first = route.length; c = q; aims = aims.filter((a) => (n || A.length > 1 ? !a.cells.includes(q) : !A.includes(a))); if (seq) aims = seq.slice(n + 1, n + 2); if (this.goal === "pads" || this.hold) break;
+      while (D[q] > 0 && route.length < 16) { const z = down(D, q, d0); if (!z) break; route.push(z); d0 = sf.ldir(q, z[2]); q = z[0]; } if (!n) first = route.length; c = q; aims = aims.filter((a) => (n || A.length > 1 ? !a.cells.includes(q) : !A.includes(a)));if (this.goal === "pads" || this.hold) break;
     }
     if (v < 1) return { still: true, route: route.slice(0, first), at: () => p0 };
     const p = cp(p0), sees = (q) => { if (!sf.near(p, q)) return false; const [x, y] = sf.toward(p, this.on2(q)), l = Math.hypot(x, y), n = Math.ceil(l / 0.3); for (let k = 1; k < n; k++) { const z = cp(p); sf.step(z, (x * k) / n, (y * k) / n); if (!solid(this.on2(z))) return false; } return true; }, pull = (x, y, l) => { const f = sf.flow ? sf.flowAt(p) : 0; return f ? ((x / l) * f + Math.sqrt(SPEED * SPEED - (f * y * f * y) / (l * l))) / SPEED : 1; };
@@ -195,11 +170,9 @@ export class Game {
     }
     return { still: false, route, lands, at: (s) => out[Math.min(40, Math.round(s * 10))] };
   }
-  hall(h, d) { const { x0, x1, y0, y1 } = h, sf = this.sf, L = d === 0 ? [2, 1, 0].map((k) => sf.c(0, x0, y0 + k)) : d === 1 ? [0, 1, 2].map((k) => sf.c(0, x1, y0 + k)) : d === 2 ? [0, 1, 2].map((k) => sf.c(0, x0 + k, y0)) : [2, 1, 0].map((k) => sf.c(0, x0 + k, y1)); return sf.track(L, d, d < 2 ? x1 - x0 + 1 : y1 - y0 + 1); }
   // 通り道の候補。wide＝床の幅いっぱいの物（棒・壁）、そうでなければ 1 列の物
   tracks(p, wide) {
     const sf = this.sf, r = this.r, all = [0, 1, 2, 3]; if (this.stage === "ring") { const s = Math.floor(this.p.x); return [sf.track(sf.ringRow(s + 12, 1), 1, 24), sf.track(sf.ringRow(s - 8, 0), 0, 30)]; } if (this.stage === "flow" && wide) return [2, 3].map((d) => sf.track(sf.edgeRow(0, d), d, sf.H));
-    if (this.stage === "eight" && wide) return HALLS.filter((h) => p.x >= h.x0 && p.x < h.x1 + 1 && p.y >= h.y0 && p.y < h.y1 + 1).flatMap((h) => (h.v ? [2, 3] : [0, 1]).map((d) => this.hall(h, d)));
     if (this.stage !== "cube") return all.map((d) => sf.track(sf.edgeRow(0, d), d, d < 2 ? sf.W : sf.H));
     return [...new Set([this.p.f, p.f])].flatMap((f) => all.map((d) => { const n = r() < 0.4 ? CUBE : 0, [L, e] = n ? sf.back(sf.edgeRow(f, d), d, n) : [sf.edgeRow(f, d), d]; return sf.track(L, e, CUBE * 4); }));   // サイコロ：3 つの面を続けて通る。前の面から来る物も混ぜる
   }
@@ -247,21 +220,17 @@ export class Game {
   // 床ごとの専用の攻撃。当てはまらなければ null（ふつうの攻撃を選ぶ）
   special(w, F, role, mk, mw, sp) {
     const sf = this.sf, r = this.r, P = this.pace; if (w.k > 6) return null;
-    if (this.stage === "eight" && role === "gate" && !F.still) {   // 門の奥から、通る向きと逆に来る。門ごとに決まっている：0＝跳ぶ棒、1＝左 1 列が跳ぶ・右 2 列がしゃがむ、2＝しゃがむ壁、3＝左 2 列が跳ぶ・右 1 列がしゃがむ
-      const e0 = this.rest ? null : this.gate(), L = e0 && (!w.q || w.k > 7 || e0 === w.q) ? [{ q: e0, h: HALLS.find((h) => e0.x > h.x0 && e0.x < h.x1 + 1 && e0.y > h.y0 && e0.y < h.y1 + 1 && !!h.v === e0.d >= 2) }] : []; for (const { q, h } of L) { const n = q.k, type = GATEKIND[n]; if (type === "split" && !w.q) continue; const tr = this.hall(h, q.d ^ 1), near = (s) => { const p = F.at(s); return Math.abs(p.x - q.x) < 3 && Math.abs(p.y - q.y) < 3 ? p : { f: 0, x: -99, y: -99 }; }, m = ((w.k < 4 || type === "split") && this.meet([tr], near, mw(type), sp(type))) || (type !== "split" && this.meet([tr], F.at, mw(type), sp(type))); if (!m) continue; if (type === "split") return [mk(type, { tr: m.tr, gap: 0, nth: 0, warn: m.warn, gate: n, modes: q.leg ? [...GATEMODE[n]].reverse() : GATEMODE[n] })]; const two = P.p > 0.3 && w.k < 4 && r() < 0.6, k2 = type === "low" ? "high" : "low"; return [mk(type, { tr: m.tr, gap: 0, nth: 0, warn: m.warn, gate: n }), ...(two ? [mk(k2, { tr: m.tr, gap: beat(type, k2, P.p) * sp(type), nth: 1, warn: m.warn })] : [])]; } return null; }
     if (this.stage === "flow" && role !== "here" && (w.roll ??= r() < 0.6)) {   // 検品ローラー：ベルト 1 本の上を、流れと逆向きに来る
       const trs = [...Array(FLOW.n).keys()].slice(2).map((b) => this.belt(b)), m = this.meet(trs, F.at, mw("roll"), sp("roll"), MUZZLE, 0.6); if (!m) return null; const b = trs.indexOf(m.tr), L = [b, b - 1, b + 1].filter((k) => trs[k]).slice(0, w.k > 4 ? 1 : 3); return L.map((k) => mk("roll", { tr: trs[k], gap: 0, nth: 0, warn: m.warn })); }
     if (this.stage === "cars" && role !== "gate" && (role === "here" || r() < 0.4)) {   // 荷押し板：居る車両（か、次に乗る車両）の、近い方の端から出る
       const warn = mw("push"), p = F.at(warn + 0.5), q = sf.deckCell(F.still ? this.p : { ...p, y: this.p.y }), c = q >= 0 ? q : this.tile; if (c < sf.N) return null; const car = Math.floor((c - sf.N) / sf.dn), row = Math.floor(((c - sf.N) % sf.dn) / CARS.w); return [mk("push", { car, side: w.k % 2 ? (row >= 3 ? 0 : 1) : row >= 3 ? 1 : 0, warn })]; }
     return null;
   }
-  // 床の全部に同時に来る攻撃。通路・面・ベルトを替えても逃げられないので、跳ぶかしゃがむしかない。サイコロ＝取り巻く輪（低い黄＝跳ぶ、高い紫＝しゃがむを交互に）、8 の字＝2 つの輪を同時に一周する棒、横流れ工場＝全部のベルトの検品ローラー
+  // 床の全部に同時に来る攻撃。通路・面・ベルトを替えても逃げられないので、跳ぶかしゃがむしかない。サイコロ＝取り巻く輪（低い黄＝跳ぶ、高い紫＝しゃがむを交互に）、横流れ工場＝全部のベルトの検品ローラー
   shake() {
     const sf = this.sf, r = this.r, q = this.quake, t = this.t, P = this.pace, K = SHAKE[this.stage]; if (this.dead > q.dead) { if (this.stage === "cube" && this.dead % 2) q.due = true; q.dead = this.dead; } if (t - q.at > K.every - 1.5 * P.p) q.due = true; if (!q.due || t - q.at < K.min || this.n % 6 || this.attacks.some((a) => a.type === "belt" && t < a.end + 0.4)) return false;
-    if (this.stage === "eight" && t - q.at < K.every + 5 && [this.gate()].some((z) => z && GATEKIND[z.k] === "split" && !z.sp && sf.dist(sf.at(z.c), this.p) < 11)) return false;   // 左右で違う門へ向かう間は、輪を回る棒を待たせる
     const L = [0, 0.3, 0.6][(q.k = ((q.k ?? -1) + 1) % 3)], mk = (type, o) => makeAttack(sf, type, t, { v: P.speed, warn: T[type].warn + L, ...o }); let G;
-    if (this.stage === "eight") { const face = this.loop.leg ? 1 : -1, m = r() < 0.5 ? "low" : "high", m2 = m === "low" ? "high" : "low", two = P.p > 0.7 && q.k === 0; G = [0, 1].flatMap((side) => [mk("lap", { side, dir: side ? -face : face, m }), ...(two ? [mk("lap", { side, dir: side ? -face : face, m: m2, warn: T.lap.warn + L + beat(m, m2, P.p) })] : [])]); }
-    else if (this.stage === "flow") G = [...Array(FLOW.n).keys()].map((b) => mk("roll", { tr: this.belt(b), gap: 0, nth: 0 }));
+    if (this.stage === "flow") G = [...Array(FLOW.n).keys()].map((b) => mk("roll", { tr: this.belt(b), gap: 0, nth: 0 }));
     else G = [mk("belt", { f0: r.pick([0, 1, 2, 3, 4, 5].filter((f) => { const l = sf.level(f, this.p); return l > 3 && l < 11; })), m: q.n % 2 ? "high" : "low" })];
     if (!this.accept(this.fl, G)) return false; q.due = false; q.at = t; q.n++; const grp = ++this.id; for (const a of G) { a.id = ++this.id; a.grp = grp; a.role = "path"; a.all = true; this.attacks.push(a); this.out.push({ e: "warn", a, first: a === G[0] }); } this.stat.by[G[0].type] = (this.stat.by[G[0].type] || 0) + 1; return true;
   }
@@ -270,10 +239,6 @@ export class Game {
     const r = this.r, sf = this.sf, n = 3 + r.int(2), me = sf.cellOf(F.at(min + n / v)); if (me < 0) return null; const back = (c, d, n) => { const L = []; for (let k = 0, run = 0; k < n; k++) { const e = sf.nb(c, d); if (e < 0) { const o = [2, 3, 0, 1].filter((q) => (q >> 1) !== (d >> 1) && sf.nb(c, q) >= 0); if (!o.length) break; d = r.pick(o); run = 0; k--; if (L.length > 30) break; continue; } const nd = sf.nd(c, d); L.push([c, d, e, nd]); c = e; d = nd; if (++run > 1 && r() < 0.42) { const o = [0, 1, 2, 3].filter((q) => (q >> 1) !== (d >> 1) && sf.nb(c, q) >= 0); if (o.length) { d = r.pick(o); run = 0; } } } return L; };
     const d = r.int(4), A = back(me, d, n), B = back(me, d ^ 1, 9); if (A.length < n || B.length < 5) return null; const path = []; for (const [, , e, nd] of A.reverse()) path.push({ c: e, d: nd ^ 1 }); for (const [c, q] of B) path.push({ c, d: q }); path.push({ c: B[B.length - 1][2], d: B[B.length - 1][3] }); for (let k = 0; k < path.length - 1; k++) { if (sf.nb(path[k].c, path[k].d) !== path[k + 1].c) return null; path[k].e = sf.nd(path[k].c, path[k].d); } return sf.dist(sf.at(path[0].c), this.p) < 2 ? null : [mk("cutter", { path, warn: min })];
   }
-  // 8 の字の貨車：交差点まで 6 マスになったら、早く来る物（1.7 秒後）か遅く来る物（3.5 秒後）を 1 つ出す。交差点へ戻る 1 回につき 1 つまで
-  train() {
-    const d = this.cell < 0 ? 99 : this.hubD[this.cell]; if (d > 7 && d < 90) this.armed = 6; if (!this.armed || d > 6.5 || this.attacks.some((a) => a.type === "train")) return false; const a = makeAttack(this.sf, "train", this.t, { arrive: this.t + (this.r() < 0.5 ? 1.7 : 3.5), dir: this.r() < 0.5 ? 1 : -1, speed: T.train.speed }); this.armed--; if (!this.accept(this.fl, [a])) return true; this.armed = 0; a.id = a.grp = ++this.id; a.role = "gate"; this.attacks.push(a); this.stat.by.train = (this.stat.by.train || 0) + 1; this.out.push({ e: "warn", a, first: true }); return true;
-  }
   crowd(L) {   // 目の前 3 マス以内で、同時に相手にする攻撃は 2 組まで
     const sf = this.sf, near = (c) => sf.dist(sf.at(c), this.p) < 3, span = (A) => { let a = 1e9, b = -1; for (const q of A) for (const z of q.cells) if (near(z.c)) { a = Math.min(a, z.a); b = Math.max(b, z.b); } return [a, b]; }, [x, y] = span(L); if (y < 0) return false; const G = new Map(); for (const a of this.attacks) if (a.end > this.t) G.set(a.grp, [...(G.get(a.grp) || []), a]); let n = 0; for (const A of G.values()) { const [a, b] = span(A); if (a < y && x < b) n++; } return n >= 2;
   }
@@ -281,7 +246,6 @@ export class Game {
     const sf0 = this.sf, L = this.attacks.filter((b) => b.end > this.t), P = this.pace, bar = a.nth !== undefined, V = (k) => ["up", "down", "bomb", "sweep"].includes(k); const own = L.filter((b) => !b.all); if (own.length >= P.cap + (bar ? 4 : 2) || own.filter((b) => b.type === a.type).length + group.filter((b) => b.type === a.type).length > T[a.type].max) return false;
     const gap = (b, c) => (b.m === "high" ? 0.4 : c.m === "high" ? 0.62 : 0.86), mine = new Map(); for (const q of a.cells) if (q.k === "act") mine.set(q.c, [...(mine.get(q.c) || []), q]); if (mine.size) for (const b of [...L, ...group]) { if (b === a) continue; for (const p of b.cells) { if (p.k !== "act" || !mine.has(p.c)) continue; for (const q of mine.get(p.c)) if (q.a < p.b + gap(p, q) && p.a < q.b + gap(q, p) && !(group.includes(b))) return false; } }   // 跳ぶ・しゃがむが重ならない
     if (!bar) for (const q of a.cells) { if (q.k !== "full") continue; let n = 0; for (const b of L) if (b.cells.some((p) => p.c === q.c && p.k === "full" && p.b > this.t)) { n++; if (V(a.type) && V(b.type)) return false; } if (n > 1) return false; }
-    if (this.stage === "eight" && bar) for (const b of L) if (b.type === "train" && a.cells.some((q) => q.b > b.arrive - 0.4 && q.a < b.arrive + 2.2 && this.hub.includes(q.c))) return false;
     if (this.stage === "bridge" && a.tr) for (const q of a.cells) { const i = q.c % sf0.W, y = Math.floor(q.c / sf0.W) + 0.5, b = sf0.decks[0].f((q.a + q.b) / 2)[0]; if (i >= DECK.x0 && i < DECK.x0 + DECK.w && Math.abs(y - b) < 2 && CEIL.some((h) => Math.abs(b - h) < 2.2) && (q.k === "act" ? q.m === "low" : false)) return false; }   // 橋が低い天井を通る間は、跳ぶ物を重ねない
     return true;
   }

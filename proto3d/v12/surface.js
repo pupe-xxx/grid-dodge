@@ -98,22 +98,11 @@ export class Surface {
   }
   // サイコロ全体を取り巻く輪の道：面 f0 の真ん中から広がり、まわりの 4 面を進み、裏の面の真ん中へ縮む。返り値＝輪が通る順の長さ（マス。全部で 2×CUBE）
   level(f0, p) { const n = CUBE, h = n / 2, r = Math.max(Math.abs(p.x - h), Math.abs(p.y - h)); if (p.f === f0) return r; if (p.f === OPP[f0]) return n * 2 - r; for (let d = 0; d < 4; d++) { const [g, e] = this.glue[f0 * 4 + d]; if (g === p.f) return h + (e === 0 ? n - p.x : e === 1 ? p.x : e === 2 ? n - p.y : p.y); } return h; }
-  // 8 の字の輪を一周する道。輪 side（0＝左奥・1＝右手前）を、真ん中の交差点を出て一周し、交差点へ戻るまでの長さ（マス）。外なら -1。角は内側の角を軸に回る（真ん中の線で測る）
-  lapAt(side, dir, p) {
-    let x = p.x - this.W / 2, y = p.y - this.H / 2; if (side) [x, y] = [-x, -y]; x = -x; if (x < -1.5 || x > 9.5 || y < -1.5 || y > 9.5 || (x > 1.5 && x < 6.5 && y > 1.5 && y < 6.5)) return -1; let s; const q = (cx, cy, a0, b) => { let a = Math.atan2(y - cy, x - cx) - a0; a = Math.atan2(Math.sin(a), Math.cos(a)); return b - a * 1.5; };   // 交差点を左手前の角に置き直して、奥 → 右 → 手前 → 戻る、の順に測る
-    if (x < 1.5 && y < 1.5) return -1; const L = 5, K = (Math.PI / 2) * 1.5; if (x <= 1.5 && y <= 6.5) s = y - 1.5; else if (x <= 1.5) s = q(1.5, 6.5, Math.PI, L); else if (y >= 6.5 && x <= 6.5) s = L + K + x - 1.5; else if (y >= 6.5) s = q(6.5, 6.5, Math.PI / 2, L * 2 + K); else if (x >= 6.5 && y >= 1.5) s = L * 2 + K * 2 + 6.5 - y; else if (x >= 6.5) s = q(6.5, 1.5, 0, L * 3 + K * 2); else s = L * 3 + K * 3 + 6.5 - x; return dir > 0 ? s : LAP - s;
-  }
-  // 輪の道の s マス目の真ん中と、進む向き（盤の上の x,y）
-  lapPose(side, dir, s) {
-    const u = dir > 0 ? s : LAP - s, L = 5, K = (Math.PI / 2) * 1.5, C2 = (cx, cy, a0, w) => { const a = a0 - w / 1.5; return [cx + 1.5 * Math.cos(a), cy + 1.5 * Math.sin(a), Math.sin(a), -Math.cos(a)]; }; let [x, y, vx, vy] = u < L ? [0, 1.5 + u, 0, 1] : u < L + K ? C2(1.5, 6.5, Math.PI, u - L) : u < L * 2 + K ? [1.5 + u - L - K, 8, 1, 0] : u < L * 2 + K * 2 ? C2(6.5, 6.5, Math.PI / 2, u - L * 2 - K) : u < L * 3 + K * 2 ? [8, 6.5 - (u - L * 2 - K * 2), 0, -1] : u < L * 3 + K * 3 ? C2(6.5, 1.5, 0, u - L * 3 - K * 2) : [6.5 - (u - L * 3 - K * 3), 0, -1, 0];
-    x = -x; vx = -vx; if (side) [x, y, vx, vy] = [-x, -y, -vx, -vy]; return { x: x + this.W / 2, y: y + this.H / 2, vx: vx * dir, vy: vy * dir };
-  }
   back(first, d, n) { let L = first, e = d; for (let k = 0; k < n; k++) { const N2 = L.map((c) => this.nb(c, e ^ 1)); if (N2.some((c) => c < 0)) break; e = this.nd(L[0], e ^ 1) ^ 1; L = N2; } return [L, e]; }   // 通り道の始めを n マス手前へ
   // 目標までの歩数（1 マスの穴は越えられる）。床が無いマスには入らない
   field(goal, solid) {
     const L = Array.isArray(goal) ? [...goal] : [goal], D = new Int16Array(this.all).fill(999); for (const c of L) D[c] = 0; for (let k = 0; k < L.length; k++) { const c = L[k]; for (let d = 0; d < 4; d++) { let e = this.live(c, d), w = 1; if (e < 0) continue; if (!solid(e)) { e = this.live(e, this.ldir(c, d)); w = 2; } if (e >= 0 && solid(e) && D[c] + w < D[e]) { D[e] = D[c] + w; L.push(e); } } } return D;
   }
 }
-export const LAP = 20 + (Math.PI / 2) * 1.5 * 3;   // 輪を一周する長さ
 const tq = new THREE.Quaternion(), ID = new THREE.Quaternion(), YQ = [0, 1, 2, 3].map((d) => new THREE.Quaternion().setFromAxisAngle(UP, ANG[d] + Math.PI / 2)), yaw = (d) => YQ[d];
 export const yawOf = (d) => ANG[d] + Math.PI / 2;

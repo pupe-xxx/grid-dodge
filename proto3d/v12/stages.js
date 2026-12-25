@@ -1,5 +1,5 @@
 // 床の形と目標。1 つの遊びの中で、広い床・ドーナツ・8 の字・渡り橋・サイコロと、止まらずに移っていく
-import { Surface, BRIDGE, TRAINS, DX, DY } from "./surface.js";
+import { Surface, BRIDGE, TRAINS } from "./surface.js";
 import { rng } from "./rng.js";
 import { FLAT, SECT, LANES, EIGHT, BANK, DECK, CARS, FLOW } from "./rules.js";
 export const STAGE = { flat: "広い床", ring: "ドーナツ", eight: "8 の字の交差点", bridge: "動く渡り橋", cube: "サイコロ", flow: "横流れ工場", cars: "並走列車" };
@@ -7,7 +7,7 @@ export const GOAL = {
   collect: { name: "かけらを集める", text: "緑のかけらを集める。すき間は跳んで越える", unit: "かけら" }, light: { name: "マスを光らせる", text: "緑の印のマスを、全部踏んで光らせる", unit: "マス" },
   pads: { name: "装置を動かす", text: "緑の装置の上に、合わせて 2 秒ずつ立つ", unit: "装置" }, carry: { name: "電池を運ぶ", text: "電池を 1 つずつ、緑の台へ運ぶ", unit: "電池" },
   shoot: { name: "真ん中の機械を壊す", text: "床が後ろから削れていく。止まらずに回り、電池を拾って砲台へ", unit: "命中" },
-  loops: { name: "8 の字を往復", text: "緑の門を順に抜け、8 の字を往復しよう", unit: "門" },
+  chain: { name: "鎖をつなぐ", text: "黄を跳び、紫をくぐって、鎖の金具を閉じよう", unit: "留め具" },
   relay: { name: "岸の奥の装置を点ける", text: "緑に光る装置を、橋で渡りながら 4 つ点ける", unit: "装置" },
   lamps: { name: "6 つの面を光らせる", text: "緑のマスを全部踏んで光らせる", unit: "マス" },
 };
@@ -32,23 +32,17 @@ const FACE = [
 ];
 const CRACK = [7, 19, 31, 43];   // ドーナツの割れ目（跳んで越える）
 // 8 の字：幅 3 の四角い輪を 2 つ、斜めに重ねる。真ん中の 3×3 が共通の交差点（i・j は左下からの番号、真ん中は 9）
-const E0 = (EIGHT - 1) / 2, inRing = (x, y) => x >= -9 && x <= 1 && y >= -1 && y <= 9 && !(x >= -6 && x <= -2 && y >= 2 && y <= 6), eight = (i, j) => { const x = i - E0, y = j - E0, a = inRing(x, y), b = inRing(-x, -y); return (a && !(x === -4 && y >= 7)) || (b && !(x >= 7 && y === -4)); };
-export const GATES = [[[[-1, 4], [0, 4], [1, 4]], [[-9, 4], [-8, 4], [-7, 4]]], [[[4, -1], [4, 0], [4, 1]], [[4, -9], [4, -8], [4, -7]]]].map((R) => R.map((G) => G.map(([x, y]) => [x + E0, y + E0])));   // 渡り橋の装置：[岸（0＝手前・1＝向こう）, 何番目の出っ張り]。岸ごとに 2 つ続けて点けてから渡る（橋の往復だけにしない）
+const E0 = (EIGHT - 1) / 2, inRing = (x, y) => x >= -9 && x <= 1 && y >= -1 && y <= 9 && !(x >= -6 && x <= -2 && y >= 2 && y <= 6), eight = (i, j) => { const x = i - E0, y = j - E0, a = inRing(x, y), b = inRing(-x, -y); return a || b; };
+// 渡り橋の装置：[岸（0＝手前・1＝向こう）, 何番目の出っ張り]。岸ごとに 2 つ続けて点けてから渡る（橋の往復だけにしない）
 export const DEVICE = [[1, 0], [1, 2], [0, 2], [0, 0]];   // 形の並び。点ける順番は deviceOrder
 // 装置を点ける順番は、遊ぶたびに変わる（本人 12-25）。手前の岸から始めて橋を渡る回数が 2〜3 回になる並びだけを使う（1 回だと橋を使わず、4 回だと毎回ただの往復になる）
 const crossings = (o) => o.reduce(([at, n], k) => [DEVICE[k][0], n + (DEVICE[k][0] !== at)], [0, 0])[1];
 export const deviceOrder = (r) => { for (;;) { const o = r.shuffle([0, 1, 2, 3]), n = crossings(o); if (n === 2 || n === 3) return o; } };
-// 左の輪・右の輪の門（通路の幅 3 マスずつ）
-export const GDIR = [2, 3, 0, 1];   // 行きに門を通る向き（0 右・1 左・2 奥・3 手前）。1 筆の 8 の字の向き。帰りは全部逆（^ 1）
-// 1 筆の 8 の字：真ん中 → 奥 → 左 → 手前 → 右へまっすぐ → 手前 → 左 → 奥 → 真ん中。s＝たどった長さ（マス）、GATE_S＝門の場所
-export const ROUTE = [[0, 0], [0, 8], [-8, 8], [-8, 0], [8, 0], [8, -8], [0, -8], [0, 0]], LOOP = 64, GATE_S = [4, 20, 36, 52];
+// 1 筆の 8 の字：真ん中 → 奥 → 左 → 手前 → 右へまっすぐ → 手前 → 左 → 奥 → 真ん中。s＝たどった長さ（マス）
+export const ROUTE = [[0, 0], [0, 8], [-8, 8], [-8, 0], [8, 0], [8, -8], [0, -8], [0, 0]], LOOP = 64;
 export const routeAt = (s) => { let u = Math.max(0, Math.min(LOOP, s)); for (let k = 1; k < ROUTE.length; k++) { const [a, b] = ROUTE[k - 1], [c, d] = ROUTE[k], l = Math.abs(c - a) + Math.abs(d - b); if (u <= l || k === ROUTE.length - 1) return { x: a + ((c - a) * u) / l, y: b + ((d - b) * u) / l, vx: Math.sign(c - a), vy: Math.sign(d - b) }; u -= l; } };
 export const routeS = (x, y, lo, hi) => { let b = lo, w = 1e9; for (let s = lo; s <= hi + 1e-6; s += 0.25) { const q = routeAt(s), d = Math.hypot(q.x - x, q.y - y); if (d < w - 1e-6) { w = d; b = s; } } return [b, w]; };   // 今いる所は、道の何マス目に一番近いか（lo〜hi の間で）
-// 門ごとに、奥から来る物。GATEMODE は通り道の列（0＝入る人の右 → 2＝左）ごとの避け方
-export const GATEKIND = ["low", "split", "high", "split"], GATEMODE = [null, ["high", "high", "low"], null, ["high", "low", "low"]];
 export const HUB = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x + E0, y + E0]));
-// 8 の字の通路：[1 列目の 3 マス, 向き, 長さ]。棒や壁はこの上を走る
-export const HALLS = [[-9, -7, -1, 9, 1], [-9, 1, 7, 9, 0], [-1, 1, -9, 9, 1], [-9, 9, -1, 1, 0], [7, 9, -9, 1, 1], [-1, 9, -9, -7, 0]].map(([a, b, c, d, v]) => ({ x0: a + E0, x1: b + E0, y0: c + E0, y1: d + E0, v }));
 export function load(kind, k = 0) {
   const sf = kind === "eight" ? new Surface("flat", EIGHT, EIGHT) : kind === "bridge" ? new Surface("flat", ...BANK) : kind === "flow" ? new Surface("flat", FLOW.W, FLOW.H) : kind === "cars" ? new Surface("flat", CARS.n * (CARS.w + 1) - 1, CARS.H) : new Surface(kind), solid = new Uint8Array(sf.N), L = {}, put = (ch, c) => (L[ch] ??= []).push(c);
   if (kind === "flat") MAPS[k].map.forEach((row, r) => [...row].forEach((ch, i) => { if (ch === ".") return; const c = sf.c(0, i, FLAT - 1 - r); solid[c] = 1; put(ch, c); }));
@@ -61,12 +55,11 @@ export function load(kind, k = 0) {
   return { sf, solid, L };
 }
 const item = (c, high = false) => ({ c, high, done: false, p: 0 });
-// 目標の一覧。cells＝どれを踏んでもよいマス。loops は 8 の字を 1 筆で往復する門（行き 4・帰り 4。順番どおり）、relay は岸から岸へ渡った回数（game.js が数える）
+// 目標の一覧。cells＝どれを踏んでもよいマス。chain は 8 の字の鎖の留め具 8 か所（計算は chain.js）、relay は岸から岸へ渡った回数（game.js が数える）
 export function goals(kind, k, L, sf, r = rng(1, 20)) {   // [目標の種類, 目標の一覧, 台]
-  const C = (G) => G.map(([i, j]) => sf.c(0, i, j));
   if (kind === "flat") { const g = MAPS[k].goal, q = { collect: "oO", light: "L", pads: "P", carry: "C" }[g]; return [g, [...q].flatMap((ch) => (L[ch] || []).map((c) => item(c, ch === "O"))), L.D ? L.D[0] : -1]; }
   if (kind === "ring") return ["shoot", [0, 1, 2].map(() => item(-1)), -1];
-  if (kind === "eight") { const F = GATES.flat(), one = (k, leg) => { const G = F[k], d = GDIR[k] ^ leg, at = (n) => C(G.map(([x, y]) => [x + DX[d] * n, y + DY[d] * n])); return { ...item(C(G)[1]), k, leg, cells: C(G), d, st: 0, x: G[1][0] + 0.5, y: G[1][1] + 0.5, front: at(-2), exit: at(1) }; }; return ["loops", [...[0, 1, 2, 3].map((k) => one(k, 0)), ...[3, 2, 1, 0].map((k) => one(k, 1))], -1]; }   // 行きの 4 門、帰りの 4 門（逆の順・逆の向き）。front＝入口の手前、exit＝出口。st＝1 なら、正しい入口から入った
+  if (kind === "eight") return ["chain", [0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const q = routeAt(k * 8 + 4); return { ...item(sf.cellOf({ f: 0, x: q.x + sf.W / 2, y: q.y + sf.H / 2 })), k, n: k % 4 }; }), -1];   // 金具 4 個に留め具が 2 か所ずつ。閉じる順
   if (kind === "bridge") return ["relay", deviceOrder(r).map((n) => { const [s, k] = DEVICE[n]; return { ...item(sf.c(0, s ? BANK[0] - 1 : 0, 2 + k * 5)), side: s, n }; }), -1];
   if (kind === "flow") return ["collect", [...Array(FLOW.n).keys()].map((b) => item(sf.c(0, b ? (b % 2 ? 3 : 7) : 4, 4 + b * 3))), -1];
   if (kind === "cars") return ["light", [[1, 1, 3], [2, 1, 1], [2, 1, 5], [3, 1, 1], [3, 1, 5], [4, 1, 1], [4, 1, 5]].map(([k, i, r]) => item(sf.N + k * sf.dn + r * CARS.w + i)), -1];

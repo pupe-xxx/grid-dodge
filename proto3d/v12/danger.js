@@ -1,27 +1,23 @@
 // 危険な場所と時間の表と、逃げ道の計算。k＝よけ方（full：そのマスから離れる・act：跳ぶかしゃがむ。その間は動かずに居られる）
-import { T, SPEED, MUZZLE, PLAN, BAR, RING, LOW_TOP, RING_TOP, HIGH_BOTTOM, RISE, AIR, WARN, MINWARN, JUMP_GAP, JUMP_DUCK, EIGHT, CEIL, DUCKS } from "./rules.js";
+import { T, SPEED, MUZZLE, PLAN, BAR, RING, LOW_TOP, RING_TOP, HIGH_BOTTOM, RISE, AIR, WARN, MINWARN, JUMP_GAP, JUMP_DUCK, CEIL, DUCKS } from "./rules.js";
 
-export const isLane = (a) => a.type === "drill" || a.type === "mega" || a.type === "ball", isBar = (a) => BAR.includes(a.type) || a.type === "door" || a.type === "split";
-export const headAt = (a, t) => (t - a.go) * a.speed - a.muz;   // 進む物の真ん中が、通り道の始めから何マスの所か
+export const isLane = (a) => a.type === "drill" || a.type === "mega" || a.type === "ball", isBar = (a) => BAR.includes(a.type) || a.type === "door" || a.type === "clasp";
+export const headAt = (a, t) => { const s = (t - a.go) * a.speed - a.muz; return a.halt ? Math.min(a.halt, Math.max(s, -a.muz)) : s; };   // 進む物の真ん中が、通り道の始めから何マスの所か
 export const ringAt = (a, t) => RING.r0 + (t - a.go) * RING.speed;
 export const beltAt = (a, t) => (t - a.go) * a.speed;   // サイコロを取り巻く輪が、道の何マス目に居るか
-const wayAt = (sf, a, p) => (a.type === "lap" ? sf.lapAt(a.side, a.dir, p) : sf.level(a.f0, p));
+const wayAt = (sf, a, p) => sf.level(a.f0, p);
 export const plateAt = (a, t) => { const k = T.push, u = t - a.go; return u < 0 ? 0 : u < k.out ? (k.reach * u) / k.out : u < k.out + k.hold ? k.reach : Math.max(0, k.reach * (1 - (u - k.out - k.hold) / k.back)); };   // 荷押し板が、車両の端から何マス出ているか
 const TAU = Math.PI * 2, mod = (x, n) => ((x % n) + n) % n;
 export const armAt = (a, t) => a.th + a.dir * a.om * Math.max(0, Math.min(t, a.stop) - a.go);   // 回る腕（低い方）の角度。高い方は、その反対側
 // 走る丸のこの場所：マスの真ん中から真ん中へ、決まった道を進む
 export function cutAt(sf, a, t) { const s = Math.max(0, Math.min(a.path.length - 1, headAt(a, t))), k = Math.min(a.path.length - 2, Math.floor(s)), u = s - k; if (u < 0.5) { const p = sf.at(a.path[k].c), d = a.path[k].d; p.x += [1, -1, 0, 0][d] * u; p.y += [0, 0, 1, -1][d] * u; return [p, d]; } const p = sf.at(a.path[k + 1].c), d = a.path[k].e; p.x -= [1, -1, 0, 0][d] * (1 - u); p.y -= [0, 0, 1, -1][d] * (1 - u); return [p, d]; }
-// 8 の字の貨車：空いている斜めの空間から来て、真ん中の交差点を斜めに横切る。u＝進む向き（真ん中が 0）、lat＝横のずれ
-const HC = EIGHT / 2, R2 = Math.SQRT1_2, HUBR = 2.12;
-export const trainAt = (a, t) => a.speed * (t - a.arrive) - HUBR - T.train.long;   // 車体の真ん中
-export const onRail = (a, p) => [(p.x - HC + p.y - HC) * R2 * a.dir, (p.x - p.y) * R2];
 // o：warn（予告の長さを決める時）・tr（通り道）・lane・open（穴あき壁の空いた列）・c（落ちる所）・path など。gap＝同じ組の 1 本目から遅れて来るマス数、w・v＝予告の長さと速さの倍率
 export function makeAttack(sf, type, at, o) {
-  const k = T[type], warn = o.warn ?? (type === "train" ? 0 : Math.max(MINWARN[type] || WARN, k.warn * (o.w || 1))), speed = (k.speed || 0) * (o.v || 1), go = at + warn, muz = type === "cutter" ? 0 : MUZZLE + (o.gap || 0) + (type === "mega" ? 0.6 : 0), cells = [], add = (c, a, b, w = "full", m = DUCKS.includes(type) ? "high" : "low") => cells.push({ c, a, b, k: w, m, at }), span = (n) => [go + (n - k.half + muz) / speed, go + (n + 1 + k.half + muz) / speed], a = { type, at, go, speed, muz, half: k.half, cells, ...o, warn }, tr = o.tr;
+  const k = T[type], warn = o.warn ?? Math.max(MINWARN[type] || WARN, k.warn * (o.w || 1)), speed = (k.speed || 0) * (o.v || 1), go = at + warn, muz = type === "cutter" ? 0 : type === "clasp" ? -2.3 : MUZZLE + (o.gap || 0) + (type === "mega" ? 0.6 : 0), cells = [], add = (c, a, b, w = "full", m = DUCKS.includes(type) ? "high" : "low") => cells.push({ c, a, b, k: w, m, at }), span = (n) => [go + (n - k.half + muz) / speed, go + (n + 1 + k.half + muz) / speed], a = { type, at, go, speed, muz, half: k.half, cells, ...o, warn }, tr = o.tr;
   if (type === "drill" || type === "ball") tr.rows.forEach((L, n) => add(L[o.lane], ...span(n)));
   else if (type === "mega") tr.rows.forEach((L, n) => { for (const q of [-1, 0, 1]) add(L[o.lane + q], ...span(n)); });
   else if (BAR.includes(type)) tr.rows.forEach((L, n) => { for (const c of L) add(c, ...span(n), "act"); });
-  else if (type === "split") tr.rows.forEach((L, n) => L.forEach((c, l) => add(c, ...span(n), "act", o.modes[l])));   // 列ごとに、跳ぶ（low）かしゃがむ（high）かが違う
+  else if (type === "clasp") { a.halt = 5.5; for (let n = 2; n < 6; n++) tr.rows[n].forEach((c, l) => add(c, Math.max(go - 0.1, span(n)[0]), n === 5 ? go + 999 : span(n)[1], "act", o.modes[l])); }   // 鎖の金具：区間の終わりから 1.8 マスの所で動き出し、5 マスの所で止まって待つ。閉じるまで消えない
   else if (type === "door") tr.rows.forEach((L, n) => L.forEach((c, l) => { if (!o.open.includes(l)) add(c, ...span(n)); else if (o.sill) add(c, ...span(n), "act"); }));
   else if (type === "up") {
     add(o.c, go, go + k.hold); const m = sf.at(o.c); a.r1 = Math.min(RING.r1, sf.closed ? Math.min(m.x, m.y, sf.W - m.x, sf.H - m.y) + 0.4 : 9); for (let c = 0; c < sf.N; c++) { if (c === o.c) continue; const d = sf.dist(sf.at(c), m), lo = Math.max(0, d - 0.71), hi = d + 0.71; if (lo < a.r1) add(c, go + Math.max(0, lo - RING.half - RING.r0) / RING.speed, go + (Math.min(hi, a.r1) + RING.half - RING.r0) / RING.speed, "act"); }
@@ -32,35 +28,36 @@ export function makeAttack(sf, type, at, o) {
     a.stop = go + (TAU * o.turns) / o.om; const m = sf.at(o.c), pm = sf.plane(m); add(o.c, at + Math.min(WARN, warn), a.stop + 0.4); for (let c = 0; c < sf.N; c++) { if (c === o.c) continue; const q = sf.at(c), r = sf.dist(q, m); if (r > k.len + 0.6) continue; const p = sf.plane(q), f = Math.atan2(p[1] - pm[1], p[0] - pm[0]), h = (Math.asin(Math.min(1, 0.71 / r)) + k.half / r) / o.om; for (const [z] of [[0], [Math.PI]]) for (let u = go + mod((f - o.th - z) * o.dir, TAU) / o.om - TAU / o.om; u < a.stop + h; u += TAU / o.om) if (u + h > go) add(c, Math.max(go - 0.1, u - h), Math.min(a.stop + 0.15, u + h), "act", z ? "high" : "low"); }
   }
   else if (type === "push") { const D = sf.decks[o.car]; for (let n = 0; n < 3; n++) for (let i = 0; i < D.w; i++) add(sf.N + o.car * sf.dn + (o.side ? D.h - 1 - n : n) * D.w + i, go + Math.max(0, n - 0.25) / k.reach * k.out, go + k.out + k.hold + ((k.reach + 0.1 - n) / k.reach) * k.back); }
-  else if (type === "belt" || type === "lap") for (let c = 0; c < sf.N; c++) { const l = wayAt(sf, a, sf.at(c)); if (l < 0) continue; add(c, go + (l - 0.5 - k.half) / speed, go + (l + 0.5 + k.half) / speed, "act", o.m); }
-  else if (type === "train") for (let c = 0; c < sf.N; c++) { const [u, l] = onRail(a, sf.at(c)); if (Math.abs(l) < 1.05 && Math.abs(u) < 4) add(c, a.arrive + (u - 0.6 + HUBR) / a.speed, a.arrive + (u + 0.6 + HUBR + 2 * k.long) / a.speed); }
+  else if (type === "belt") for (let c = 0; c < sf.N; c++) { const l = wayAt(sf, a, sf.at(c)); if (l < 0) continue; add(c, go + (l - 0.5 - k.half) / speed, go + (l + 0.5 + k.half) / speed, "act", o.m); }
   a.end = Math.max(...cells.map((q) => q.b)); return a;
 }
 export const dangerAt = (a, c, t) => a.cells.some((q) => q.c === c && q.k === "full" && t >= q.a && t < q.b);
 const low = (g, top) => g.z < top, high = (g) => !(g.duck >= 0.99 && g.z < 0.05) && g.z + 2.1 > HIGH_BOTTOM;
 // 人に当たっているか。進む物は、マスごとの表ではなく、物の本当の位置で見る（見た目と合わせる）
-const k0 = T.train;
+export const claspMode = (a, lat, g) => { const e = Math.round(lat), x = a.modes[e - 1], y = a.modes[e]; return Math.abs(lat - e) < 0.12 && x && y && x !== y ? (g.z > 0.3 ? "low" : "high") : a.modes[Math.max(0, Math.min(2, Math.floor(lat)))]; };   // 境目では、今の姿勢に合う方
+export function claspHit(a, g, always = false) { const o = g.sf.on(a.tr, g.p); if (!o || a.closed || g.t < a.go || (a.hurt && !always) || Math.abs(headAt(a, g.t) - o[0]) > a.half) return false; return claspMode(a, o[1], g) === "low" ? low(g, LOW_TOP) : high(g); }
 export function touches(a, g) {
+  if (a.type === "clasp") return claspHit(a, g);
   const t = g.t, sf = g.sf; if (t < a.go && a.type !== "sweep") return false; const c = sf.cellOf(g.p);
   if (a.type === "push") { const q = sf.deckCell(g.p, t); if (q < 0 || Math.floor((q - sf.N) / sf.dn) !== a.car || t > a.end) return false; const D = sf.decks[a.car], y = g.p.y - D.f(t)[0] + D.h / 2, x = a.side ? D.h - y : y; return plateAt(a, t) > 0.05 && x < plateAt(a, t) + 0.12; }
   if (c < 0 || a.type === "down" || a.type === "bomb") return c >= 0 && dangerAt(a, c, t);
   if (a.type === "up") { const d = sf.dist(g.p, sf.at(a.c)); return dangerAt(a, c, t) || (d <= a.r1 && Math.abs(d - ringAt(a, t)) < RING.half && low(g, RING_TOP)); }
-  if (a.type === "train") { const [u, l] = onRail(a, g.p); return Math.abs(l) < k0.half + 0.12 && Math.abs(u - trainAt(a, t)) < k0.long + 0.1; }
-  if (a.type === "belt" || a.type === "lap") return wayAt(sf, a, g.p) >= 0 && Math.abs(beltAt(a, t) - wayAt(sf, a, g.p)) < a.half && (a.m === "low" ? low(g, LOW_TOP) : high(g));
+  if (a.type === "belt") return wayAt(sf, a, g.p) >= 0 && Math.abs(beltAt(a, t) - wayAt(sf, a, g.p)) < a.half && (a.m === "low" ? low(g, LOW_TOP) : high(g));
   if (a.type === "ceil") return sf.deckCell(g.p, t) >= 0 && Math.abs(g.p.y - a.y) < a.half && high(g);
   if (a.type === "cutter") return t < a.end && sf.dist(cutAt(sf, a, t)[0], g.p) < 0.62;
   if (a.type === "sweep") { const m = sf.at(a.c), r = sf.dist(g.p, m); if (r < 0.5) return dangerAt(a, a.c, t); if (t < a.go || t > a.stop || r > T.sweep.len + 0.1) return false; const p = sf.plane(g.p), q = sf.plane(m), f = Math.atan2(p[1] - q[1], p[0] - q[0]), hit = (z) => { const d = mod(armAt(a, t) + z - f + Math.PI, TAU) - Math.PI; return Math.abs(d) * r < T.sweep.half; }; return (hit(0) && low(g, LOW_TOP)) || (hit(Math.PI) && high(g)); }
   const o = sf.on(a.tr, g.p); if (!o || Math.abs(headAt(a, t) - o[0]) > a.half) return false; const l = Math.floor(o[1]);
-  if (a.type === "split") { const e = Math.round(o[1]), lo = low(g, LOW_TOP), hi = high(g); if (Math.abs(o[1] - e) < 0.12 && a.modes[e - 1] && a.modes[e] && a.modes[e - 1] !== a.modes[e]) return lo && hi; return a.modes[l] === "low" ? lo : hi; }   // 境目では、どちらかの避け方ができていればよい
   if (a.type === "low" || a.type === "wave") return low(g, LOW_TOP); if (a.type === "high" || a.type === "roll") return high(g); if (a.type === "door") return !a.open.includes(l) || (a.sill && low(g, LOW_TOP)); return Math.abs(l - a.lane) <= (a.type === "mega" ? 1 : 0);
 }
 // 動いている人（速さ v、マス／秒）に来る時刻も見る
-export function actsMoving(sf, a, p, v, t) { if (a.type === "ceil") return ceil(sf, a, p, t, v[1]); return acts(sf, a, p, t).map(([k, u]) => { if ((a.type === "belt" || a.type === "lap") && Math.hypot(...v) >= 0.5) { const q = { f: p.f, x: p.x, y: p.y }; sf.step(q, v[0] * 0.1, v[1] * 0.1); const w = (wayAt(sf, a, q) - wayAt(sf, a, p)) / 0.1; if (Math.abs(w) > 5) return [k, u]; return [k, t + (u - t) * (a.speed / Math.max(1, a.speed - w))]; } if (!isBar(a) || Math.hypot(...v) < 0.5) return [k, u]; const o = sf.on(a.tr, p), q = { f: p.f, x: p.x, y: p.y }; sf.step(q, v[0] * 0.1, v[1] * 0.1); const z = sf.on(a.tr, q); if (!o || !z) return [k, u]; const w = (z[0] - o[0]) / 0.1; return [k, t + (u - t) * (a.speed / Math.max(1, a.speed - w))]; }); }
+export function actsMoving(sf, a, p, v, t) { if (a.type === "ceil") return ceil(sf, a, p, t, v[1]); if (a.type === "clasp") return clasp(sf, a, p, t, v); return acts(sf, a, p, t).map(([k, u]) => { if (a.type === "belt" && Math.hypot(...v) >= 0.5) { const q = { f: p.f, x: p.x, y: p.y }; sf.step(q, v[0] * 0.1, v[1] * 0.1); const w = (wayAt(sf, a, q) - wayAt(sf, a, p)) / 0.1; if (Math.abs(w) > 5) return [k, u]; return [k, t + (u - t) * (a.speed / Math.max(1, a.speed - w))]; } if (!isBar(a) || Math.hypot(...v) < 0.5) return [k, u]; const o = sf.on(a.tr, p), q = { f: p.f, x: p.x, y: p.y }; sf.step(q, v[0] * 0.1, v[1] * 0.1); const z = sf.on(a.tr, q); if (!o || !z) return [k, u]; const w = (z[0] - o[0]) / 0.1; return [k, t + (u - t) * (a.speed / Math.max(1, a.speed - w))]; }); }
 // その場所に次に来る、体の動きでよける物。[よけ方, 来る時刻]
 const ceil = (sf, a, p, t, vy) => { if (sf.deckCell(p, t) < 0) return []; const w = sf.decks[0].f(t)[1] + vy, d = a.y - p.y; if (Math.abs(d) < a.half + 0.05) return [["high", t]]; return d * w > 0 && Math.abs(w) > 0.2 ? [["high", t + (Math.abs(d) - a.half) / Math.abs(w)]] : []; };
+const clasp = (sf, a, p, t, v) => { const o = a.closed ? null : sf.on(a.tr, p); if (!o) return []; const d = a.tr.dirs[0], w = v[0] * DXY[d][0] + v[1] * DXY[d][1], m = a.modes[Math.max(0, Math.min(2, Math.floor(o[1])))], r0 = o[0] - headAt(a, t); if (t >= a.go && Math.abs(r0) < a.half + 0.06) return [[m, t]]; for (let u = 0.03; u < 2.2; u += 0.03) if ((o[0] + w * u - headAt(a, t + u)) * r0 <= 0) return [[m, t + u]]; return []; };   // 動く棒・止まった棒に、今の歩き方でいつ会うか
+const DXY = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export function acts(sf, a, p, t) {
-  if (a.type === "ceil") return ceil(sf, a, p, t, 0); if (a.type === "belt" || a.type === "lap") { const l = wayAt(sf, a, p); return l < 0 ? [] : [[a.m, a.go + l / a.speed]]; }
-  if (isBar(a)) { if (a.type === "door" && !a.sill) return []; const o = sf.on(a.tr, p); if (!o || (a.type === "door" && !a.open.includes(Math.floor(o[1])))) return []; return [[a.type === "split" ? a.modes[Math.max(0, Math.min(a.modes.length - 1, Math.floor(o[1])))] : DUCKS.includes(a.type) ? "high" : "low", a.go + (o[0] + a.muz) / a.speed]]; }
+  if (a.type === "ceil") return ceil(sf, a, p, t, 0); if (a.type === "clasp") return clasp(sf, a, p, t, [0, 0]); if (a.type === "belt") { const l = wayAt(sf, a, p); return l < 0 ? [] : [[a.m, a.go + l / a.speed]]; }
+  if (isBar(a)) { if (a.type === "door" && !a.sill) return []; const o = sf.on(a.tr, p); if (!o || (a.type === "door" && !a.open.includes(Math.floor(o[1])))) return []; return [[DUCKS.includes(a.type) ? "high" : "low", a.go + (o[0] + a.muz) / a.speed]]; }
   if (a.type === "up") { const d = sf.dist(p, sf.at(a.c)); return d < RING.r0 || d > a.r1 ? [] : [["low", a.go + (d - RING.r0) / RING.speed]]; }
   if (a.type === "sweep") { const m = sf.at(a.c), r = sf.dist(p, m); if (r < 0.5 || r > T.sweep.len + 0.1) return []; const x = sf.plane(p), y = sf.plane(m), f = Math.atan2(x[1] - y[1], x[0] - y[0]), t0 = Math.max(a.go, t - 0.24), out = []; for (const [z, k] of [[0, "low"], [Math.PI, "high"]]) { const u = t0 + mod((f - z - armAt(a, t0)) * a.dir, TAU) / a.om; if (u < a.stop + 0.2) out.push([k, u]); } return out; }
   return [];
