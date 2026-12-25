@@ -223,5 +223,46 @@ def power():   # 通る門（内のり 3 マス）・岸の送電の装置・交
     q = Part("hanger"); [q.box(.14, .14, 15, "dark", at(x * .3, y * .3, 12.0), .02) for x in (-1, 1) for y in (-1, 1)]; [q.box(.72, .72, .12, "violet", at(0, 0, 4.7 + z * 2.0), .02) for z in range(8)]; [q.box(.08, .9, .08, "steel", at(x * .3, 0, 5.7 + z * 2.0, rx=.95 * (1 if z % 2 else -1)), .01) for z in range(7) for x in (-1, 1)]; q.box(1.0, 1.0, .5, "dark", at(0, 0, 4.6), .08); q.box(.5, .6, 2.6, "violet", at(0, 0, 3.3), .06)
     u = Part("hanger__glow"); [u.box(.3, .03, 2.2, "glow", at(0, y * .32, 3.3)) for y in (-1, 1)]
     finish("power", [a, c, k2, d, q], [g, h, i2, e, u])
-names = sys.argv[sys.argv.index("--") + 1:] or ["drill", "hatch", "roller", "sled", "saw", "hammer", "spears", "tile", "props", "robot", "wall", "sweeper", "slab", "ball", "crest", "core", "yard", "power"]
+def works():   # v9：一方通行の門（3×3 マス。入口が +Y、出口が -Y）・立体の矢印（先が -Y）・緑の荷物・ベルトの台（9×3 マス）・検品ローラー（1 マス分）・荷押し板（3 マス分。押す向きが -Y）
+    a = Part("tunnel"); W = 3.9
+    for x in (-1, 1):
+        for y, c in ((3.3, "green"), (0, "dark"), (-3.3, "dark")):
+            a.box(.4, .6, 4.1, "dark", at(x * W, y, 1.95), .06); a.box(.6, .9, .5, "navy", at(x * W, y, .1), .08); a.box(.5, .74, .5, c, at(x * W, y, 2.5), .05); a.box(.32, .5, 1.3, "dark", at(x * (W - .4), y, 4.15, ry=-x * .8), .05)
+        for z in (1.1, 4.0): a.box(.22, 6.4, .22, "steel", at(x * W, 0, z), .03)
+        for y in (1.65, -1.65): a.box(.1, 4.2, .16, "steel", at(x * W, y, 2.55, rx=.72 * (1 if y > 0 else -1)), .02)
+    for y, c in ((3.3, "green"), (0, "navy"), (-3.3, "navy")): a.box(6.7, .46, .36, c, at(0, y, 4.6), .07)
+    g = Part("tunnel__glow"); [g.box(.06, .4, 3.4, "glow", at(x * (W - .22), 3.3, 1.9)) for x in (-1, 1)]; g.box(5.2, .06, .14, "glow", at(0, 3.55, 4.6)); [g.box(.05, 6.0, .06, "glow", at(x * (W - .12), 0, 1.1)) for x in (-1, 1)]
+    P = [(0, -2.0), (1.9, -.1), (.8, -.1), (.8, 1.7), (-.8, 1.7), (-.8, -.1), (-1.9, -.1)]; r = Part("arrow"); r.prism(P, .5, "green"); q = [(x * .8, y * .84 - .03) for x, y in P]; h = Part("arrow__glow"); [h.prism(q, .04, "glow", at(0, 0, z)) for z in (.262, -.262)]
+    c = Part("cargo", (0, 0, .5)); c.box(.92, .92, .92, "green", at(0, 0, .5), .07); [c.box(1.0, .16, 1.0, "dark", at(0, y, .5), .04) for y in (-.3, .3)]; c.box(.5, .3, .08, "steel", at(0, 0, 1.0), .02); i = Part("cargo__glow", (0, 0, .5)); [i.box(.03, .3, .4, "glow", at(x * .475, 0, .5)) for x in (-1, 1)]; [i.box(.5, .03, .4, "glow", at(0, y * .475, .5)) for y in (-1, 1)]; i.box(.8, .2, .03, "glow", at(0, 0, .97))
+    b = Part("conv"); L, D = S * 9, S * 3
+    for y in (-1, 1): b.box(L + .5, .2, .6, "dark", at(0, y * (D / 2 - .02), -.24), .04); b.box(L + .5, .1, .1, "steel", at(0, y * (D / 2 - .02), .1), .02); [b.box(.3, .3, 3.4, "dark", at(x * S, y * 2.9, -2.2), .04) for x in (-4, -1.4, 1.4, 4)]; b.box(L - 2, .16, .16, "steel", at(0, y * 2.9, -2.8), .02)
+    for x in (-1, 1): X = at(x * L / 2, D / 2 - .1, -.24, ax="-y"); b.lathe([(.12, -.02), (.3, 0), (.3, D - .24), (.12, D - .22)], "steel", X, 20); [b.lathe([(.3, z), (.33, z + .03), (.33, z + .13), (.3, z + .16)], "dark", X, 20) for z in (.6, 2.2, 3.7, 5.2, 6.2)]
+    for x in (-3, -1, 1, 3): b.cyl(.16, D - .3, "steel", at(x * S, D / 2 - .15, -.3, ax="-y"), 12)
+    n = Part("scan"); n.box(S, .5, .42, "violet", at(0, 0, 3.0), .07); n.box(S - .04, .3, .5, "dark", at(0, 0, 2.6), .05); [n.box(.12, .34, 1.2, "steel", at(x, 0, 2.3), .03) for x in (-1.12, 1.12)]; n.box(.7, .5, .3, "dark", at(0, 0, 3.32), .05); [n.lathe([(.2, 0), (.2, .12), (.14, .14)], "steel", at(0, f * .26, 3.0, ax="-y" if f < 0 else "y"), 16) for f in (-1, 1)]
+    d = Part("scan_drum", (0, 0, 1.82)); X = at(-S / 2, 0, 1.82, ax="x"); d.lathe([(.3, .04), (.36, .08), (.36, 2.32), (.3, 2.36)], "dark", X, 26); [d.lathe([(.36, z), (.39, z + .03), (.39, z + .2), (.36, z + .23)], "violet", X, 26) for z in (.16, .78, 1.4, 2.02)]
+    for k in range(8): d.box(2.2, .06, .05, "steel", at(0, 0, 1.82) @ Matrix.Rotation(k * pi / 4, 4, "X") @ Matrix.Translation((0, 0, .37)), .01)
+    j = Part("scan__glow"); [j.box(S - .1, .03, .08, "glow", at(0, f * .17, 2.42)) for f in (-1, 1)]; [j.cyl(.12, .02, "glow", at(0, f * .41, 3.0, ax="-y" if f < 0 else "y"), 14) for f in (-1, 1)]
+    u = Part("push"); W = S * 3; u.box(W - .1, .3, 1.7, "orange", at(0, 0, .98), .06); u.box(W, .42, .26, "hazard", at(0, -.03, .24), .04); u.box(W, .42, .2, "hazard", at(0, -.03, 1.84), .04); [u.box(.2, .3, 1.5, "dark", at(x * S, -.12, 1.0), .03) for x in (-1.36, -.5, .5, 1.36)]
+    for x in (-1, 1): u.cyl(.17, 6.4, "steel", at(x * 2.2, .1, .9, ax="y"), 18); u.box(.7, .3, .7, "dark", at(x * 2.2, .25, .9), .06)
+    for x in (-3, -2, -1, 0, 1, 2, 3): u.lathe([(.1, 0), (.06, .1), (.006, .26)], "steel", at(x * .98, -.17, 1.1, ax="-y"), 6)
+    k = Part("push__glow"); [k.box(1.5, .03, .14, "glow", at(x * S, -.17, .62)) for x in (-1, 0, 1)]; finish("works", [a, r, c, b, n, d, u], [g, h, i, j, k])
+def rails():   # v9：並走列車の車両（3×7 マス。前後が Y）・六面ばねの 1 マス分（上の格子と、下のばね）
+    c = Part("car"); W, L = S * 3, S * 7
+    for x in (-1, 1):
+        c.box(.34, L - .1, .7, "dark", at(x * (W / 2 + .1), 0, -.4), .06); c.box(.1, L - .6, .16, "white", at(x * (W / 2 + .3), 0, -.3), .02); c.box(.3, L - .4, .5, "steel", at(x * 1.6, 0, -.85), .04)
+        for y in (-6.2, -4.4, 4.4, 6.2): c.lathe([(.2, -.16), (.8, -.16), (.86, -.08), (.74, 0), (.74, .14), (.2, .16)], "steel", at(x * 1.7, y, -1.5, ax="x"), 26)
+        for y in (-5.3, 5.3): c.box(.3, 3.4, .5, "dark", at(x * 2.05, y, -1.4), .08); [c.lathe([(.18, 0), (.2, .06), (.2, .3), (.18, .36)], "steel", at(x * 2.1, y + q, -1.15), 12) for q in (-.4, 0, .4)]
+    for y in (-1, 1):
+        c.box(W + .3, .4, .8, "navy", at(0, y * (L / 2 + .12), -.42), .08); c.box(W - 1, .1, .2, "white", at(0, y * (L / 2 + .34), -.3), .02); [c.lathe([(.16, 0), (.16, .3), (.4, .34), (.42, .46), (.3, .5)], "steel", at(x * 2.2, y * (L / 2 + .3), -.6, ax="y" if y > 0 else "-y"), 18) for x in (-1, 1)]
+    for y in range(-3, 4): c.box(W, .24, .3, "dark", at(0, y * S, -.72), .04)
+    c.box(2.2, 5.6, .9, "dark", at(0, 0, -1.3), .12); [c.box(2.3, .16, .96, "steel", at(0, y, -1.3), .03) for y in (-2, 0, 2)]
+    g = Part("car__glow"); [g.box(.04, L - 1.0, .06, "glow", at(x * (W / 2 + .29), 0, -.56)) for x in (-1, 1)]; [g.cyl(.16, .03, "glow", at(x * 3.2, y * (L / 2 + .34), -.42, ax="y" if y > 0 else "-y"), 14) for x in (-1, 1) for y in (-1, 1)]
+    p = Part("spring"); A = S / 2 - .05
+    for q in (-1, 1): p.box(2 * A, .2, .16, "yellow", at(0, q * (A - .1), 0), .03); p.box(.2, 2 * A, .16, "yellow", at(q * (A - .1), 0, 0), .03)
+    for q in (-.5, 0, .5): p.box(2 * A, .09, .1, "steel", at(0, q, 0)); p.box(.09, 2 * A, .1, "steel", at(q, 0, 0))
+    h = Part("spring__glow"); [h.box(2 * A - .1, .07, .02, "glow", at(0, q * (A - .1), .09)) for q in (-1, 1)]; [h.box(.07, 2 * A - .1, .02, "glow", at(q * (A - .1), 0, .09)) for q in (-1, 1)]
+    k = Part("spring_coil"); n = 44; T = 4; R = []   # 高さ 1 に作り、縦に伸び縮みさせて使う
+    for i in range(n + 1): w = T * 2 * pi * i / n; z = i / n; R.append([((.42 + .07 * C(v)) * C(w), (.42 + .07 * C(v)) * SN(w), z + .05 * SN(v)) for v in (0, pi / 2, pi, 3 * pi / 2)])
+    k.loft(R, "steel"); finish("rails", [c, p, k], [g, h])
+names = sys.argv[sys.argv.index("--") + 1:] or ["drill", "hatch", "roller", "sled", "saw", "hammer", "spears", "tile", "props", "robot", "wall", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails"]
 for n in names: reset(); globals()[n]()

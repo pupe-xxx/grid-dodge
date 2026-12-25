@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>GRID DODGE 3D 試作 v8</title>
+  <title>GRID DODGE 3D 試作 v9</title>
   <link rel="icon" href="data:,">
   <style>
     * { box-sizing: border-box; }
@@ -26,7 +26,7 @@
     .card > div { width: min(420px, 100%); max-height: 100%; overflow: auto; background: #0b1828; border: 1px solid #35506a; border-radius: 14px; padding: 22px; } .card h1 { margin: 0 0 14px; font-size: 26px; } .card p { margin: 0 0 12px; font-size: 15px; line-height: 1.6; }
     .card dl { display: grid; grid-template-columns: 4.2em 1fr; gap: 8px 10px; margin: 0 0 18px; font-size: 15px; line-height: 1.5; } .card dt { color: #9fb6cf; } .card dd { margin: 0; } .g { color: #7dffb4; font-weight: 700; } .o { color: #ffb066; font-weight: 700; } .y { color: #ffd84a; font-weight: 700; } .v { color: #c4a5ff; font-weight: 700; } .list { display: grid; gap: 4px; }
     .card button { width: 100%; min-height: 50px; border: 0; border-radius: 10px; background: #3fc8ff; color: #04121e; font: 700 17px/1 system-ui, "Yu Gothic UI", sans-serif; cursor: pointer; } .card button:disabled { background: #2a4256; color: #a9bdd4; cursor: default; } .card button + button { margin-top: 10px; background: none; border: 1px solid #4a6a86; color: #eaf3ff; }
-    .opt { display: grid; grid-template-columns: 4.6em repeat(3, 1fr); gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: #a9bdd4; } .opt.five { grid-template-columns: 4.6em repeat(6, 1fr); } .opt.five button { grid-column: span 2; } .opt.five button:nth-of-type(4) { grid-column: 2 / span 3; } .opt.five button:nth-of-type(5) { grid-column: span 3; }
+    .opt { display: grid; grid-template-columns: 4.6em repeat(3, 1fr); gap: 8px; align-items: center; margin: 0 0 14px; font-size: 14px; color: #a9bdd4; } .opt.five span { grid-row: span 3; }  .opt.five button:nth-of-type(7) { grid-column: 2 / span 3; } .opt.two { grid-template-columns: 4.6em 1fr 1.4fr; }
     .card .opt button { min-height: 44px; margin: 0; padding: 4px 2px; white-space: nowrap; background: none; border: 1px solid #4a6a86; color: #a9bdd4; font-size: 14px; font-weight: 500; } .card .opt button[aria-pressed="true"] { border: 2px solid #3fc8ff; background: #12344a; color: #fff; font-weight: 700; }
     .card button:focus-visible, #menu:focus-visible { outline: 3px solid #fff; outline-offset: 2px; } .touch { display: none; } @media (pointer: coarse) { .touch { display: block; } .mouse { display: none; } }
     @media (max-height: 500px) { .card > div { width: min(560px, 100%); padding: 14px 20px; } .card h1 { font-size: 20px; margin-bottom: 8px; } .card dl { gap: 4px 10px; margin-bottom: 10px; font-size: 14px; } .card button { min-height: 44px; } }
@@ -42,20 +42,21 @@
     <h1>GRID DODGE</h1>
     <dl>
       <dt>する事</dt><dd>形が変わり続ける床の上で、<span class="g">緑の目標</span>を次々こなす。済んだ所は<b style="color:#8fb0ff">青い ✓</b> に変わる。画面の外にある時は、端の矢印が向きを教える</dd>
-      <dt>よける</dt><dd><span class="list"><span><span class="y">黄：ジャンプ</span>（とげの棒・光る波・低い腕）</span><span><span class="v">紫：しゃがむ</span>（下だけ空いた壁・低い天井・高い腕）</span><span><span class="o">橙・赤：離れる</span>（ほか全部。壁は白い枠の穴へ）</span><span><b>すき間</b>：1 マスなら跳び越せる</span></span></dd>
+      <dt>よける</dt><dd><span class="list"><span><span class="y">黄：ジャンプ</span>（とげの棒・光る波・ばねの床）</span><span><span class="v">紫：しゃがむ</span>（下だけ空いた壁・低い天井・ローラー）</span><span><span class="o">橙・赤：離れる</span>（ほか全部。壁は白い枠の穴へ）</span><span><b>すき間</b>：1 マスなら跳び越せる</span></span></dd>
       <dt class="mouse">操作</dt><dd class="mouse"><span class="list"><span>歩く：WASD　見回す：マウス</span><span>ジャンプ：Space　しゃがむ：Ctrl</span></span></dd>
       <dt class="touch">操作</dt><dd class="touch"><span class="list"><span>歩く：左半分をなぞる　見回す：右半分</span><span>ジャンプ・しゃがむ：右下のボタン</span></span></dd>
     </dl>
     <div class="opt"><span>難しさ</span><button type="button" data-level="0">やさしい</button><button type="button" data-level="1">ふつう</button><button type="button" data-level="2">むずかしい</button></div>
-    <div class="opt five"><span>始める所</span><button type="button" data-from="flat">最初から</button><button type="button" data-from="ring">ドーナツ</button><button type="button" data-from="eight">8 の字</button><button type="button" data-from="bridge">渡り橋</button><button type="button" data-from="cube">サイコロ</button></div>
+    <div class="opt five"><span>始める所</span><button type="button" data-from="flat">最初から</button><button type="button" data-from="flow">横流れ工場</button><button type="button" data-from="ring">ドーナツ</button><button type="button" data-from="eight">8 の字</button><button type="button" data-from="bridge">渡り橋</button><button type="button" data-from="cars">並走列車</button><button type="button" data-from="cube">サイコロ</button></div>
     <button id="go" type="button" disabled>読み込み中</button>
   </div></div>
   <div class="card" id="pause" hidden><div>
     <h1>止めています</h1>
     <div class="opt"><span>視点の速さ</span><button type="button" data-sens="0.6">遅い</button><button type="button" data-sens="1">ふつう</button><button type="button" data-sens="1.6">速い</button></div>
+    <div class="opt two"><span>ドーナツの走り方</span><button type="button" data-curve="0">まっすぐ</button><button type="button" data-curve="1">床に沿って曲がる</button></div>
     <button id="resume" type="button">続ける</button><button id="redo" type="button">最初から</button><button id="mute" type="button">音：入</button>
   </div></div>
   <div class="card" id="over" hidden><div><h1>ここまで</h1><p class="list" id="overD"></p><button id="retry" type="button">もう一度</button><button id="again" type="button">最初から</button></div></div>
-  <script type="module" src="../proto3d/v8/main.js"></script>
+  <script type="module" src="../proto3d/v9/main.js"></script>
 </body>
 </html>
