@@ -20,7 +20,8 @@ export function chainStep(g) {
   const L = g.loop, t = g.t, sf = g.sf, x = g.p.x - sf.W / 2, y = g.p.y - sf.H / 2, k = L.k; [L.s, L.w] = routeS(x, y, Math.max(0, (k - 1) * SEG), Math.min(LOOP, (k + 1) * SEG)); const was = L.sent;
   if (k > 7) { const v = 7 * Math.min(1, (t - L.ct) / 0.7); L.sent += v * DT; }   // 全部閉じた鎖は、自分で回り続ける
   else if (L.ph === "ready") {
-    L.sent += (k * SEG - L.sent) * (1 - Math.exp(-DT * 4)); if (DRILL.includes(k) && L.dk !== k && g.t > L.ct + 0.18 && g.t < L.ct + 0.6 && g.n % 3 === 0) drill(g, k); L.wait = L.s >= k * SEG - (k ? 1.2 : 9) && L.w < 2.7 ? L.wait + DT : 0;
+    if (!k || t > L.ct + 0.42) L.sent += (k * SEG - L.sent) * (1 - Math.exp(-DT * 4));   // 閉じた直後の 0.42 秒は鎖が止まる：棒が折れて爪がはまるのを、走り抜けながら見られる
+    if (DRILL.includes(k) && L.dk !== k && g.t > L.ct + 0.18 && g.t < L.ct + 0.6 && g.n % 3 === 0) drill(g, k); L.wait = L.s >= k * SEG - (k ? 1.2 : 9) && L.w < 2.7 ? L.wait + DT : 0;
     if (L.wait && !g.fall && t >= Math.max(g.next, L.ct + 0.3) && g.n % 3 === 0) {
       const P = g.pace, a = makeAttack(sf, "clasp", t, { warn: k ? Math.max(1.4, 1.5 * P.warn) : 1.7, v: P.speed / 1.1, tr: chainTrack(sf, k), modes: modesOf(L, k), k, n: k % 4 });
       if (g.accept(g.fl, [a])) { a.id = ++g.id; a.grp = ++g.id; a.role = "gate"; a.from = 1; g.attacks.push(a); g.stat.by.clasp = (g.stat.by.clasp || 0) + 1; g.out.push({ e: "warn", a, first: true }); if (k === 4) g.out.push({ e: "again", a }); Object.assign(L, { ph: "warn", a, S0: L.sent, t0: t }); } else g.stat.skipped++;
@@ -30,10 +31,10 @@ export function chainStep(g) {
   }
   L.v = (L.sent - was) / DT;
 }
-// 角を曲がる所を横切る 1 列のドリル（1 周目と 2 周目に 1 回ずつ。難しいと、もう 1 回ずつ）。人がそこを通る時刻に合わせ、棒とは重ねない
-const DRILL = [2, 5, 3, 6];
+// 角を曲がる所を横切る 1 列のドリル（1 周目と 2 周目に 1 回ずつ。設計の上限の 2 か所）。人がそこを通る時刻に合わせ、棒とは重ねない
+const DRILL = [2, 5];
 function drill(g, k) {
-  const L = g.loop, P = g.pace; if (P.p < 0.2 || (DRILL.indexOf(k) > 1 && P.p < 0.75)) { L.dk = k; return; } const F = g.foresee(), v = T.drill.speed * P.speed, m = F.still ? null : g.cross(F.at, 1.25, v, MUZZLE); if (!m || m.s > 1.9) return;
+  const L = g.loop, P = g.pace; if (P.p < 0.2) { L.dk = k; return; } const F = g.foresee(), v = T.drill.speed * P.speed, m = F.still ? null : g.cross(F.at, 1.25, v, MUZZLE); if (!m || m.s > 1.9) return;
   const a = makeAttack(g.sf, "drill", g.t, { warn: m.warn, v: P.speed, tr: m.tr, lane: m.lane }); if (!g.accept(g.fl, [a])) return; L.dk = k; a.id = ++g.id; a.grp = ++g.id; a.role = "path"; g.attacks.push(a); g.stat.by.drill = (g.stat.by.drill || 0) + 1; g.out.push({ e: "warn", a, first: true });
 }
 // 棒とすれ違ったか。幅の中で、始めから終わりまで正しい姿勢なら閉じる。当たった・無敵で抜けた時は開いたまま。戻る向きから避け直してもよい

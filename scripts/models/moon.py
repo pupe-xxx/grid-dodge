@@ -3,7 +3,7 @@
 import sys, json, struct, os
 import numpy as np
 from PIL import Image
-D = sys.argv[1]; T = ".codex_tmp/tex/ph/"; R = 130.0; A = np.radians(72); P0, P1 = np.radians(-68), np.arcsin(8 / 130); F0, F1 = np.arcsin(46 / 130), np.radians(58); FS = P0 + .22 - F0   # F＝切れ目の向こう側。表面は手前側の途中（FS だけずらす）を使う
+D = sys.argv[1]; T = ".codex_tmp/tex/ph/"; R = 130.0; A = np.radians(72); P0, P1 = np.radians(-68), np.arcsin(-14 / 130); FX = 14; F0, F1 = np.arcsin(FX / 130), np.radians(54); FS = P0 + .22 - F0   # F＝切れ目の向こう側。表面は手前側の途中（FS だけずらす）を使う
 W, H = 2048, 1024; rng = np.random.default_rng(5)
 ph = lambda n, k, m="RGB", s=1024: np.asarray(Image.open(f"{T}{n}_{k}_1k.jpg").convert(m).resize((s, s), Image.LANCZOS), np.float32) / 255
 def tile(a, u, v):   # 繰り返す写真から、なめらかに拾う
@@ -44,11 +44,32 @@ def grid(a, b, flip=False): i = np.arange(a - 1)[:, None] * b + np.arange(b - 1)
 def ring(rad, ang, x): return np.stack([np.broadcast_to(x, rad.shape), rad * np.cos(ang), rad * np.sin(ang)], -1)
 nu, nv = 61, 40; u, v = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, nv)); p = P0 + (P1 - P0) * v; q, _ = height(u, p, False); a = u * A; base = np.stack([np.sin(p), np.cos(p) * np.cos(a), np.cos(p) * np.sin(a)], -1); mesh("crust", base * (R + q)[..., None], base, np.stack([u, v], -1), grid(nv, nu))
 nv = 16; u, v = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, nv)); p = F0 + (F1 - F0) * v; q, _ = height(u, p + FS, False); a = u * A; base = np.stack([np.sin(p), np.cos(p) * np.cos(a), np.cos(p) * np.sin(a)], -1); mesh("crust2", base * (R + q)[..., None], base, np.stack([u, (p + FS - P0) / (P1 - P0)], -1), grid(nv, nu))
-for name, pe, face in (("far", F0, -1), ("near", P1, 1)):   # 切り口：上の縁（白い殻）→ 岩の層 → 骨組みとの境目。縁はでこぼこに
-    nu = 61; u = np.linspace(0, 1, nu); a = u * A; top, _ = height(u, np.full(nu, pe + (FS if face < 0 else 0)), False); r0 = R * np.cos(pe); K = [(0, 1.0, 0), (1.6, .95, .15), (2.1, .5, .0), (5.2, .62, .45), (5.7, .36, .1), (9.4, .46, .4), (10.2, .22, 0), (11.6, .16, .6)]; P, C, U = [], [], []
-    for k, (dp, br, jut) in enumerate(K): j = (noise(u, np.full(nu, k * .37), 24, 40 + k) - .5); rad = (r0 + top) * 1 - dp + (j * 1.1 if k else 0); x = R * np.sin(pe) + face * (jut + j * .5); P.append(ring(rad, a, x)); C.append(np.full((nu, 3), br)); U.append(np.stack([u * A * r0 / 11, np.full(nu, dp / 11)], -1))
-    mesh(name, np.stack(P), np.broadcast_to(np.array([face, 0, 0.]), (len(K), nu, 3)), np.stack(U), grid(len(K), nu, face < 0), np.stack(C))
-    rad = np.array([r0 - 10.5, r0 - 58.5])[:, None] * np.ones(25); a2 = np.linspace(0, A, 25); mesh(name + "_wall", ring(rad, a2[None], R * np.sin(pe) - face * 7.0), np.broadcast_to(np.array([face, 0, 0.]), (2, 25, 3)), np.stack([np.broadcast_to(np.linspace(0, 3, 25), (2, 25)), np.array([[0], [1.0]]) * np.ones(25)], -1), grid(2, 25, face < 0))
+# 切り口：上から順に、白い殻（厚さ 2.8。縁に外装の板を貼りかけ）→ 岩の層（棚になって 4 ほど張り出す。厚さ 9）→ 骨組み（さらに張り出す。moonview.js）。段違いなので、上から見ても層が分かれて見える
+def strip(P, C, V, out):   # 横（u）に長い帯。面の向きは形から出し、外（out）を向かせる
+    P = np.stack(P); du = np.gradient(P, axis=1); dv = np.gradient(P, axis=0); n = np.cross(du, dv); n /= np.linalg.norm(n, axis=-1, keepdims=True) + 1e-9; s = np.sign((n * out).sum(-1).mean()) or 1; return P, n * s, np.stack(C), np.stack(V), s
+def join(L):   # 帯と箱を 1 つの形に
+    P, N, C, U, I, k = [], [], [], [], [], 0
+    for p, n, c, u, s in L:
+        i = grid(p.shape[0], p.shape[1]); q = p.reshape(-1, 3)[i[:3]]; g = np.cross(q[1] - q[0], q[2] - q[0]); i = i if (g * n.reshape(-1, 3)[i[0]]).sum() > 0 else i.reshape(-1, 3)[:, ::-1].reshape(-1)
+        P.append(p.reshape(-1, 3)); N.append(n.reshape(-1, 3)); C.append(np.broadcast_to(c, p.shape).reshape(-1, 3)); U.append(u.reshape(-1, 2)); I.append(i + k); k += p.shape[0] * p.shape[1]
+    return np.concatenate(P), np.concatenate(N), np.concatenate(U), np.concatenate(I), np.concatenate(C)
+for name, pe, face in (("far", F0, -1), ("near", P1, 1)):
+    nu = 73; u = np.linspace(0, 1, nu); a = u * A; top, _ = height(u, np.full(nu, pe + (FS if face < 0 else 0)), False); r0 = R * np.cos(pe); x0 = R * np.sin(pe); L = []; er = np.stack([np.zeros(nu), np.cos(a), np.sin(a)], -1); ex = np.array([face, 0, 0.]); nz = lambda k, m=24: noise(u, np.full(nu, k * .37), m, 40 + k) - .5; big = nz(9, 9) * 3.4   # big＝岩の棚の、大きな出入り
+    row = lambda dp, jut, br, k, amp=.8: (ring(r0 + top * max(0, 1 - dp / 3) - dp + nz(k) * amp, a, x0 + face * jut + face * nz(k + 30) * amp * .8), np.full((nu, 3), br), np.stack([a * r0 / 11, np.full(nu, (dp + abs(jut)) / 11)], -1))
+    def band(rows, out): p, c, v = zip(*rows); L.append(strip(list(p), list(c), list(v), out))
+    band([row(0, 0, 1.15, 0, 0), row(1.4, .15, 1.0, 1, .15), row(2.8, 0, .8, 2, .25)], ex); band([row(2.75, -.2, .3, 3, .1), row(2.9, 2.2, .62, 4, .5), row(3.2, 4.2 + big, .7, 5, .6)], er)
+    band([row(3.2, 4.2 + big, .74, 5, .6), row(4.6, 4.7 + big, .6, 6, 1.5), row(6.6, 4.0 + big, .46, 7, 1.7), row(8.8, 4.4 + big * .8, .4, 8, 1.6), row(11.6, 3.2 + big * .5, .2, 10, .9)], ex); band([row(11.6, 3.2 + big * .5, .2, 10, .9), row(11.9, -7, .04, 11, .2)], -er)
+    r3 = np.random.default_rng(8 + face); NP = 30; dw = A / NP   # 外装の板：1 枚 5.4×4.6。縁から奥へ 4 列、奥ほどまばら（貼りかけ）
+    for i in range(NP):
+        for j in range(4):
+            if r3.random() < (.12, .3, .62, .85)[j]: continue
+            am = (i + .5) * dw; w, d, h = dw * r0 * .47, 2.2, .42; xm = x0 - face * (j * 4.65 + 2.3 - (.5 if j == 0 else 0)); rm = R * np.cos(np.arcsin(np.clip(xm / R, -1, 1))); hh = height(np.linspace((i + .1) / NP, (i + .9) / NP, 3), np.full(3, np.arcsin(xm / R) + (FS if face < 0 else 0)), False)[0].max(); E = np.array([1., 0, 0]); T3 = np.array([0, -np.sin(am), np.cos(am)]); tilt = np.arcsin(xm / R); G = np.array([np.sin(tilt), np.cos(tilt) * np.cos(am), np.cos(tilt) * np.sin(am)]); E = np.cross(T3, G); o = G * (R + hh + .25); br = 1.25 + r3.random() * .3
+            for n3, s1, s2, k in ((G, E * d, T3 * w, h), (E, G * h, T3 * w, d), (-E, G * h, T3 * w, d), (T3, G * h, E * d, w), (-T3, G * h, E * d, w)):
+                c4 = np.stack([[o + n3 * k + s1 * p + s2 * q for q in (-1, 1)] for p in (-1, 1)]); L.append((c4, np.broadcast_to(n3, (2, 2, 3)), np.full((2, 2, 3), br if n3 is G else br * .7), np.array([[[0, 0], [.5, 0]], [[0, .4], [.5, .4]]]) + r3.random(2), 1))
+    P, N3, U, I, C = join(L); mesh(name, P, N3, U, I, C)
+    rad = np.array([r0 - 10.5, r0 - 29])[:, None] * np.ones(25); a2 = np.linspace(0, A, 25); W2 = [(ring(rad, a2[None], x0 - face * 7.0), np.broadcast_to(np.array([face, 0, 0.]), (2, 25, 3)), np.ones((2, 25, 3)), np.stack([np.broadcast_to(np.linspace(0, 3, 25), (2, 25)), np.array([[0], [.8]]) * np.ones(25)], -1), 1)]
+    if face < 0: x2 = np.array([P1 * R - 7, FX + 7])[:, None] * np.ones(25); W2.append((np.stack([x2, (r0 - 28) * np.cos(a2) * np.ones((2, 1)), (r0 - 28) * np.sin(a2) * np.ones((2, 1))], -1), np.stack([np.zeros((2, 25)), np.cos(a2) * np.ones((2, 1)), np.sin(a2) * np.ones((2, 1))], -1), np.ones((2, 25, 3)), np.stack([np.broadcast_to(np.linspace(0, 3, 25), (2, 25)), np.array([[0], [1.]]) * np.ones(25)], -1), 1))   # 奥の床：内側の球の表面
+    P, N3, U, I, C = join(W2); mesh(name + "_wall", P, N3, U, I)
 buf, views, acc, ms, nd = bytearray(), [], [], [], []
 def put(x, typ, ct, tgt):
     while len(buf) % 4: buf.append(0)

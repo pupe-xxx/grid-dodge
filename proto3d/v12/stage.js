@@ -18,6 +18,6 @@ export function light(r, s, size = 2048) {
 export class Post {
   constructor(r, s, cam) { this.r = r; this.s = s; this.cam = cam; this.on = true; const t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }); this.c = new EffectComposer(r, t); this.c.addPass(new RenderPass(s, cam)); this.b = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.26, 0.4, 1.2); this.c.addPass(this.b); this.c.addPass(new OutputPass()); }
   resize(w, h, dpr) { this.c.setPixelRatio(dpr); this.c.setSize(w, h); this.b.setSize(w * dpr * 0.5, h * dpr * 0.5); }
-  glow(moon) { this.b.strength = moon ? 0.14 : 0.26; this.b.radius = moon ? 0.22 : 0.4; this.b.threshold = moon ? 1.35 : 1.2; }
+  glow(moon) { this.b.strength = moon ? 0.09 : 0.26; this.b.radius = moon ? 0.22 : 0.4; this.b.threshold = moon ? 1.35 : 1.2; }
   render() { if (this.on) this.c.render(); else { this.r.setRenderTarget(null); this.r.render(this.s, this.cam); } }
 }
