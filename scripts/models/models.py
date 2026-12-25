@@ -265,5 +265,64 @@ def rails():   # v9：並走列車の車両（3×7 マス。前後が Y）・六
     k = Part("spring_coil"); n = 44; T = 4; R = []   # 高さ 1 に作り、縦に伸び縮みさせて使う
     for i in range(n + 1): w = T * 2 * pi * i / n; z = i / n; R.append([((.42 + .07 * C(v)) * C(w), (.42 + .07 * C(v)) * SN(w), z + .05 * SN(v)) for v in (0, pi / 2, pi, 3 * pi / 2)])
     k.loft(R, "steel"); finish("rails", [c, p, k], [g, h])
-names = sys.argv[sys.argv.index("--") + 1:] or ["drill", "hatch", "roller", "sled", "saw", "hammer", "spears", "tile", "props", "robot", "wall", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails"]
+def haul():   # v10：列車らしい車両（3×7 マス。側面の扉・台車・連結器）・荷押し板（3 マス分。押す向きが -Y）・ベルトの台と、両端で回る太いローラー
+    c = Part("car2"); W, L = S * 3, S * 7
+    for x in (-1, 1):
+        X = x * (W / 2 + .02); c.box(.26, L, 1.75, "navy", at(X, 0, -1.02), .06); c.box(.36, L + .1, .2, "steel", at(X, 0, -.2), .04); c.box(.34, L + .1, .26, "dark", at(X, 0, -1.86), .05); c.box(.3, L - .3, .12, "white", at(X, 0, -.52), .02)
+        for y in (-5.4, 0, 5.4):   # 横に開く点検扉：枠・板・取っ手・上下のレール
+            c.box(.34, 3.5, 1.02, "dark", at(X, y, -1.16), .05); c.box(.4, 1.6, .84, "white", at(X, y - .84, -1.16), .05); c.box(.4, 1.6, .84, "white", at(X, y + .84, -1.16), .05); [c.box(.46, .1, .5, "steel", at(X, y + q, -1.16), .02) for q in (-.2, .2)]; [c.box(.42, 3.5, .07, "steel", at(X, y, z), .01) for z in (-.66, -1.66)]
+        for y in (-2.7, 2.7): [c.box(.36, .14, 1.5, "steel", at(X, y + q, -1.05), .03) for q in (-.5, 0, .5)]
+        for y in (-6.0, -3.9, 3.9, 6.0): c.lathe([(.16, -.2), (.7, -.2), (.94, -.14), (.94, -.06), (.8, 0), (.8, .18), (.62, .2), (.56, .1), (.3, .1), (.26, .26), (.12, .28)], "steel", at(x * 2.95, y, -2.62, ax="x") @ Matrix.Rotation(0 if x > 0 else pi, 4, "X"), 30)
+        for y in (-4.95, 4.95): c.box(.26, 3.5, .5, "dark", at(x * 3.3, y, -2.3), .08); c.box(.34, 1.0, .34, "steel", at(x * 3.32, y, -2.62), .06); [c.lathe([(.2, 0), (.22, .05), (.22, .13), (.2, .18)], "steel", at(x * 3.3, y + q, -2.1 + k * .17), 12, False) for q in (-.3, .3) for k in range(3)]
+    for y in (-1, 1):
+        Y = y * (L / 2 + .04); c.box(W + .3, .3, 1.8, "navy", at(0, Y, -1.02), .07); c.box(W - .4, .4, .34, "hazard", at(0, Y, -.42), .04); c.box(1.5, .5, .7, "dark", at(0, y * (L / 2 + .16), -1.5), .08); c.box(.5, .9, .42, "steel", at(0, y * (L / 2 + .6), -1.55), .08); c.box(.95, .3, .6, "steel", at(.12, y * (L / 2 + 1.0), -1.55), .09); [c.lathe([(.18, 0), (.18, .4), (.48, .44), (.5, .56), (.3, .62)], "steel", at(x * 2.5, y * (L / 2 + .16), -1.2, ax="y" if y > 0 else "-y"), 20) for x in (-1, 1)]
+    for y in range(-3, 4): c.box(W, .24, .3, "dark", at(0, y * S, -.5), .04)
+    g = Part("car2__glow"); [g.box(.04, L - .6, .05, "glow", at(x * (W / 2 + .2), 0, -.36)) for x in (-1, 1)]; [g.cyl(.2, .03, "glow", at(x * 1.5, y * (L / 2 + .2), -.86, ax="y" if y > 0 else "-y"), 16) for x in (-1, 1) for y in (-1, 1)]
+    u = Part("push2"); W = S * 3; u.box(W - .1, .26, 1.5, "orange", at(0, 0, .96), .05); [u.box(W, .5, .2, "dark", at(0, .05, z), .05) for z in (.18, 1.76)]; [u.box(.24, .46, 1.7, "dark", at(x, .04, .97), .05) for x in (-3.48, 0, 3.48)]
+    for x in (-1, 1): [u.box(.2, .16, 3.35, "dark", at(x * 1.74, -.13, .97, ry=q * 1.18), .03) for q in (-1, 1)]; u.lathe([(.3, 0), (.34, .05), (.34, .12), (.26, .18)], "steel", at(x * 1.74, -.2, .97, ax="-y"), 20)
+    for x in (-1, 1): u.cyl(.3, 2.2, "dark", at(x * 2.2, .1, .97, ax="y"), 20, .04); u.cyl(.19, 6.4, "steel", at(x * 2.2, .1, .97, ax="y"), 18); u.box(.9, .3, .9, "dark", at(x * 2.2, .2, .97), .08)
+    k = Part("push2__glow"); k.box(W - .1, .1, .12, "glow", at(0, -.22, .2)); k.box(W - .1, .1, .12, "glow", at(0, -.22, 1.76))
+    b = Part("conv2"); L, D = S * 9, S * 3
+    for y in (-1, 1): b.box(L - .3, .22, .8, "dark", at(0, y * (D / 2 - .02), -.44), .05); b.box(L - .3, .1, .1, "steel", at(0, y * (D / 2 - .02), .06), .02); [b.box(.34, .34, 3.4, "dark", at(x * S, y * 2.9, -2.4), .05) for x in (-4, -1.4, 1.4, 4)]; b.box(L - 2, .16, .16, "steel", at(0, y * 2.9, -3.0), .02)
+    for x in (-1, 1):
+        for y in (-1, 1): b.lathe([(.4, 0), (.44, .05), (.44, .16), (.2, .2)], "steel", at(x * (L / 2 - .3), y * (D / 2 - .1), -.5, ax="y" if y > 0 else "-y"), 22); b.box(1.2, .12, .5, "navy", at(x * (L / 2 - .5), y * (D / 2 + .06), -.5), .04)
+    for x in (-3, -1, 1, 3): b.cyl(.16, D - .3, "steel", at(x * S, D / 2 - .15, -.3, ax="-y"), 12)
+    b.box(L - 1.6, D - .5, .08, "dark", at(0, 0, -.98), .02)
+    o = Part("conv_roll"); X = at(0, D / 2 - .16, 0, ax="-y"); o.lathe([(.2, 0), (.5, 0), (.54, .04), (.54, D - .36), (.5, D - .32), (.2, D - .32)], "dark", X, 32)   # ゴムのベルトが巻き込む所。横の筋で、回っているのが分かる
+    for i in range(14): o.box(.09, D - .42, .06, "steel", Matrix.Rotation(i * 2 * pi / 14, 4, "Y") @ at(0, 0, .55), .012)
+    finish("haul", [c, u, b, o], [g, k])
+def gates():   # v10：8 の字の 4 つの門（3×3 マス。入口が +Y、出口が -Y。入る人の左が +X）。共通の枠と、門ごとの動く機械。動く物は人が通る所の外か、上の枠より上
+    W = 3.95; a = Part("g_frame"); g = Part("g_frame__glow")
+    for x in (-1, 1):
+        for y, c in ((3.3, "green"), (-3.3, "steel")):
+            a.box(.4, .6, 5.0, "dark", at(x * W, y, 2.4), .06); a.box(.72, 1.0, .5, "navy", at(x * W, y, .1), .08); a.box(.52, .76, .5, c, at(x * W, y, 4.3), .06); [a.box(.48, .68, .1, "steel", at(x * W, y, z), .02) for z in (.9, 1.3, 3.5)]; a.box(.3, .44, 1.2, "dark", at(x * (W - .4), y, 4.55, ry=-x * .8), .05)
+        a.box(.24, 6.4, .3, "dark", at(x * W, 0, 3.9), .05); a.box(.16, 6.4, .16, "steel", at(x * W, 0, .7), .03); g.box(.06, .4, 3.0, "glow", at(x * (W - .22), 3.3, 2.0))
+    for y, c in ((3.3, "green"), (-3.3, "navy")): a.box(7.9, .5, .42, c, at(0, y, 5.05), .08); [a.cyl(.12, .56, "steel", at(x, y + .28, 5.05, ax="-y"), 12) for x in (-3.4, 3.4)]
+    g.box(5.6, .06, .12, "glow", at(0, 3.57, 5.05))
+    f = Part("g_flap"); f.box(.1, 1.5, .95, "steel", at(0, 0, -.5), .03); f.cyl(.09, 1.7, "dark", at(0, .85, 0, ax="-y"), 12); f.box(.16, 1.5, .1, "dark", at(0, 0, -.94), .02); fg = Part("g_flap__glow"); [fg.box(.02, 1.1, .5, "glow", at(x * .062, 0, -.5)) for x in (-1, 1)]
+    e = Part("g_gear"); X = at(-.2, 0, 0, ax="x"); e.lathe([(.2, 0), (.95, 0), (1.0, .05), (1.0, .35), (.95, .4), (.2, .4)], "steel", X, 36); e.lathe([(.25, -.12), (.42, -.12), (.42, .52), (.25, .52)], "dark", X, 20); [e.box(.36, .34, .3, "steel", Matrix.Rotation(i * pi / 6, 4, "X") @ at(0, 0, 1.1), .04) for i in range(12)]; [e.cyl(.17, .44, "dark", Matrix.Rotation(i * pi / 3, 4, "X") @ at(-.22, 0, .66, ax="x"), 14) for i in range(6)]
+    eg = Part("g_gear__glow"); [eg.lathe([(.5, 0), (.56, .02), (.62, 0)], "glow", at(x * .21, 0, 0, ax="x"), 28, False) for x in (-1, 1)]
+    m = Part("g_arm"); m.box(.34, 2.3, .36, "dark", at(0, 1.15, 0), .06); m.box(.42, .5, .5, "yellow", at(0, 2.3, 0), .07); m.box(.4, .12, .42, "steel", at(0, 1.2, 0), .02); mg = Part("g_arm__glow"); [mg.box(.02, 1.3, .1, "glow", at(x * .18, 1.1, 0)) for x in (-1, 1)]
+    def head(name, w):   # 上枠に載る機械。幅 w
+        q, u = Part(name), Part(name + "__glow"); q.box(w, 5.4, .8, "dark", at(0, 0, .45), .12); q.box(w - .3, 5.7, .3, "steel", at(0, 0, .2), .05); [q.box(w - .1, .16, .92, "steel", at(0, y, .46), .03) for y in (-1.6, 0, 1.6)]; [q.lathe([(.3, 0), (.34, .06), (.34, .22), (.24, .3)], "steel", at(x, y, .82), 18) for x in ([0] if w < 3 else [-1.1, 1.1]) for y in (-.8, .8)]
+        [u.box(w - .5, .04, .34, "glow", at(0, y * 2.74, .55)) for y in (-1, 1)]; [u.box(w - .7, .3, .03, "glow", at(0, y, .87)) for y in (-2.2, 2.2)]; return q, u
+    A, Ag = head("g_one", 2.2); B, Bg = head("g_two", 4.7)
+    c = Part("g_plate"); c.box(7.0, 2.1, .2, "steel", at(0, 1.05, .1), .04); [c.box(.3, 2.1, .3, "dark", at(x, 1.05, .16), .05) for x in (-3.3, -1.1, 1.1, 3.3)]; c.cyl(.13, 7.6, "dark", at(-3.8, 0, .1, ax="x"), 14); cg = Part("g_plate__glow"); cg.box(6.2, .3, .03, "glow", at(0, 1.75, .22)); cg.box(6.6, .04, .14, "glow", at(0, 2.12, .1))
+    def drum(name, w):
+        q, u = Part(name), Part(name + "__glow"); X = at(-w / 2, 0, 0, ax="x"); q.lathe([(.2, 0), (.78, 0), (.78, .14), (.5, .16), (.5, w - .16), (.78, w - .14), (.78, w), (.2, w)], "steel", X, 30); n = int(w / .36); [q.lathe([(.5, .25 + k * .36), (.57, .29 + k * .36), (.57, .47 + k * .36), (.5, .51 + k * .36)], "dark", X, 26, False) for k in range(n - 1)]; [q.box(.12, .22, .2, "dark", Matrix.Rotation(i * pi / 2, 4, "X") @ at(x * (w / 2 + .03), 0, .5), .03) for i in range(4) for x in (-1, 1)]
+        [u.box(w - .5, .12, .05, "glow", Matrix.Rotation(i * pi / 2 + .4, 4, "X") @ at(0, 0, .6)) for i in range(4)]; return q, u
+    D, Dg = drum("g_long", 4.5); E, Eg = drum("g_short", 2.1)
+    h = Part("g_stand"); [h.box(.24, .8, 1.3, "dark", at(x, 0, .55), .05) for x in (-3.55, -1.18, 3.55)]; [h.box(7.6, .3, .3, "dark", at(0, y, .05), .04) for y in (-.5, .5)]
+    b = Part("g_band"); b.box(.1, .9, 2.9, "steel", at(0, 0, 0), .02); [b.box(.16, .9, .12, "dark", at(0, 0, z), .02) for z in (-1.2, -.6, 0, .6, 1.2)]
+    finish("gates", [a, f, e, m, A, B, c, D, E, h, b], [g, fg, eg, mg, Ag, Bg, cg, Dg, Eg])
+def claw():   # v10：六面ばねの 1 マス分。床の丸い継ぎ目・巻いたばね（高さ 1 に作り、縦に伸び縮みさせる）・金属の輪と、上向きの爪 3 本
+    b = Part("claw_base"); b.lathe([(.98, 0), (.98, .035), (.9, .05), (.9, 0)], "steel", n=26, cap=False); b.lathe([(.9, .012), (.5, .012)], "dark", n=26, cap=False)
+    k = Part("claw_coil"); n = 40; T = 2; R = []
+    for i in range(n + 1): w = T * 2 * pi * i / n; z = i / n; R.append([((.7 + .085 * C(v)) * C(w), (.7 + .085 * C(v)) * SN(w), z + .07 * SN(v)) for v in (0, pi / 2, pi, 3 * pi / 2)])
+    k.loft(R, "steel")
+    r = Part("claw_ring"); r.lathe([(.55, 0), (.55, .1), (.6, .14), (.82, .14), (.87, .1), (.87, 0)], "dark", n=26, cap=False); r.lathe([(.87, 0), (.55, 0)], "dark", n=26, cap=False)
+    g = Part("claw_ring__glow")
+    for i in range(3): M = Matrix.Rotation(i * 2 * pi / 3 + pi / 6, 4, "Z"); r.box(.46, .3, .1, "dark", M @ at(0, .71, .15), .03); g.loft([[(-.17, .59, .19), (.17, .59, .19), (.17, .84, .19), (-.17, .84, .19)], [(-.1, .6, .42), (.1, .6, .42), (.1, .76, .42), (-.1, .76, .42)], [(-.01, .55, .74), (.01, .55, .74), (.01, .57, .74), (-.01, .57, .74)]], "glow", M)
+    finish("claw", [b, k, r], [g])
+names = sys.argv[sys.argv.index("--") + 1:] or ["drill", "hatch", "roller", "sled", "saw", "hammer", "spears", "tile", "props", "robot", "wall", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails", "haul", "gates", "claw"]
 for n in names: reset(); globals()[n]()

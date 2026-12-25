@@ -1,0 +1,44 @@
+// 8 の字の 4 つの門。形はみな違い、入ると機械が動き、抜けると青く残る
+//   0 跳ね上げ門：両わきの歯車が回り、腕が上を向く　1 二つ割り門：上の大小の機械が左右に開く　2 くぐり門：屋根の板 3 枚が順に跳ね上がる　3 巻き上げ門：大小の巻き取り機が回り、柱の帯が上がる
+// 上の機械の灯りは、攻撃が来る時だけ、来る列の避け方の色（黄＝跳ぶ・紫＝しゃがむ）になる
+import * as THREE from "three";
+import { S } from "./rules.js";
+import { GATES, GDIR } from "./stages.js";
+import { COL } from "./marks.js";
+import { build, glowMat } from "./kit.js";
+const GREEN = "#3ef08a", DONE = "#3a68ff", IDLE = "#8b97a3", clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (u) => { u = clamp(u); return u * u * (3 - 2 * u); }, back = (u) => { u = clamp(u) - 1; return 1 + 2.4 * u * u * u + 1.4 * u * u; }, hot = (c, k) => new THREE.Color(c).multiplyScalar(k), HALF = Math.PI / 2, DUR = [0.25, 0.3, 0.36, 0.35];
+export class Gates {
+  constructor(view, K, root, at, okTex) {
+    this.v = view; this.list = GATES.flat().map((G, k) => {
+      const o = new THREE.Group(), R = {}, part = (name, role, x = 0, y = 0, z = 0) => { const m = (R[role] ??= { col: glowMat("#ffffff", 1), mesh: null }), q = build(K, [name], m.col); q.position.set(x, y, z); o.add(q); const e = q.userData[name + "_glow"]; if (e) m.mesh ??= e; return q; };
+      part("g_frame", "frame"); const flaps = [1, -1].flatMap((x) => [-2.2, 0, 2.2].map((z, i) => ({ o: part("g_flap", "flap", x * 4.3, 3.5, z), x, i, u: 0 }))), M = {};
+      if (k === 0) M.gears = [1, -1].flatMap((x) => [-1.12, 1.12].map((z, i) => ({ o: part("g_gear", "R", x * 4.8, 2.9, z), s: i ? -1 : 1 }))), M.arms = [1, -1].map((x) => part("g_arm", "R", x * 5.15, 2.9, 1.12));
+      if (k === 1) M.one = part("g_one", "L", S, 5.3, 0), M.two = part("g_two", "R", -S / 2, 5.3, 0);
+      if (k === 2) M.plates = [-1.1, 1.08, 3.26].map((z) => part("g_plate", "R", 0, 5.32, z));
+      if (k === 3) part("g_stand", "R", 0, 5.3, 0), M.long = part("g_long", "L", S / 2, 6.05, 0), M.short = part("g_short", "R", -S - 0.05, 6.05, 0), M.bands = [1, -1].map((x) => part("g_band", "R", x * 4.45, 2.0, 1.1));
+      const ry = [HALF, 0, Math.PI, 0][GDIR[k]]; o.position.copy(at(G[1][0] + 0.5, G[1][1] + 0.5)); o.rotation.y = ry;
+      const no = new THREE.Group(), nm = new THREE.MeshStandardMaterial({ color: "#c3ccd4", roughness: 0.5, metalness: 0.2, emissive: "#8a949c", emissiveIntensity: 0.35 }); no.add(new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.1, 8).rotateX(HALF), new THREE.MeshStandardMaterial({ color: "#1c2228", roughness: 0.6, metalness: 0.6 }))); for (const z of [1, -1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.26, 0.08), nm); b.rotation.z = (z * Math.PI) / 4; b.position.z = 0.08; no.add(b); } no.position.set(0, 4.95, 3.66); o.add(no);   // 出口側の「入れない」の板
+      view.see(o); const mat = (r) => R[r]?.mesh?.material; root.add(o);
+      const am = glowMat(GREEN, 1), arrow = build(K, ["arrow"], am); arrow.rotation.order = "YXZ"; arrow.scale.setScalar(0.85); root.add(arrow);
+      const ok = new THREE.Sprite(new THREE.SpriteMaterial({ map: okTex, transparent: true, depthWrite: false, fog: false })); ok.position.copy(o.position); ok.position.y = 7.9; ok.visible = false; root.add(ok);
+      return { o, ry, no, arrow, am, ok, flaps, M, frame: mat("frame"), flap: mat("flap"), L: mat("L"), R: mat("R"), m: 0, t: 0 };
+    });
+  }
+  draw(g, now, dt) {
+    this.list.forEach((G, k) => {
+      const q = g.goal === "loops" ? g.goals[k] : null, d = !!q?.done, inn = !d && !!q?.inn, M = G.M; G.t = d ? G.t + dt : 0; G.m = clamp(G.m + (d || inn ? dt : -dt) / DUR[k]); if (!dt && !d && !inn) G.m = 0; const m = G.m, e = back(m);
+      const u = d ? 9 : inn ? (q.d ? g.p.y - q.y : g.p.x - q.x) : -9, flash = d ? Math.max(0, 1 - G.t / 0.5) : 0;
+      for (const f of G.flaps) { const on = u > f.i - 1.2 ? 1 : 0; f.u = clamp(f.u + (on ? dt : -dt) / 0.12); f.o.rotation.z = f.x * 2.5 * back(f.u); }   // 進んだ所まで、柱の横の金属片が順に起きる
+      if (M.gears) { for (const w of M.gears) w.o.rotation.x = w.s * HALF * e; for (const a of M.arms) a.rotation.x = HALF * e; }
+      if (M.one) { M.one.position.x = S + 0.43 * e; M.two.position.x = -S / 2 - 0.43 * e; }
+      if (M.plates) M.plates.forEach((p, i) => (p.rotation.x = 1.72 * back(clamp((m * DUR[2] - i * 0.08) / 0.2))));
+      if (M.long) { M.long.rotation.x = Math.PI * smooth(m); M.short.rotation.x = -Math.PI * smooth(m); for (const b of M.bands) b.position.y = 2.0 + 1.9 * smooth(m); }
+      G.frame.color.copy(d ? hot(DONE, 0.7 + 1.8 * flash) : hot(GREEN, inn ? 1.9 : 1.2 + 0.4 * Math.sin(now * 4))); G.flap.color.copy(d ? hot(DONE, 0.45 + 2.4 * flash) : inn ? hot(GREEN, 1.7) : hot(GREEN, 0.12));
+      const a = g.trans ? null : g.attacks.find((z) => z.gate === k && g.t < z.end - 0.2), left = a ? a.go - g.t : 9, lit = (m2) => (d ? hot(DONE, 0.35 + 1.5 * flash) : !a ? hot(IDLE, 0.16) : hot(COL[m2], left > 0 ? 1.1 + 0.9 * (Math.sin(now * 14) > 0 ? 1 : 0) : 2.2)), side = (c) => (a?.modes ? a.modes[c] : a?.type);
+      if (G.L) G.L.color.copy(lit(side(2))); if (G.R) G.R.color.copy(lit(side(0)));
+      const f = 0.12 + 0.88 * (G.o.userData.f ?? 1); if (f < 0.99) for (const z of [G.frame, G.flap, G.L, G.R]) z?.color.multiplyScalar(f);   // 透かしている間は、灯りだけが宙に残らないよう暗くする
+      G.am.color.copy(d ? hot(DONE, 0.5) : hot(GREEN, 0.8 + 0.22 * Math.sin(now * 4))); const flip = d ? clamp(G.t / 0.2) : 0; G.arrow.visible = d ? flip < 1 : !inn; G.no.visible = !d; G.arrow.position.copy(G.o.position); G.arrow.rotation.set(0, G.ry, 0); G.arrow.translateZ(-3.75); G.arrow.position.y = 6.1; G.arrow.rotation.x = -0.8; G.arrow.rotateZ(flip * Math.PI);
+      G.ok.visible = d && G.t > 0.15 && G.ok.position.distanceTo(this.v.cam.position) > 11; const w = clamp((G.t - 0.15) / 0.18); G.ok.scale.setScalar(Math.max(0.01, 1.35 * (w < 1 ? 1.15 * w : 1)));
+    });
+  }
+}
