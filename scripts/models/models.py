@@ -351,8 +351,8 @@ def wire():   # v11：8 の字をつなぐワイヤの部品。継ぎ目（ワ�
     og = Part("hoop__glow"); [og.box(S, .03, .12, "glow", at(0, f * .18, .4)) for f in (-1, 1)]; [og.box(.12, .12, .1, "glow", at(x, 0, .62)) for x in (-.72, -.24, .24, .72)]
     finish("wire", [j, w, c, h, o], [jg, og], 1024)
 def chain():   # v12：8 の字の鎖と金具。長さの向き（鎖が進む向き）＝Y、外側＝+X。鎖の輪の真ん中が高さ 0
-    l = Part("c_link"); R, th, st = .3, .115, .46; n = 7; P = [(st * 0 + R * C(a), st + R * SN(a)) for a in [pi * i / n for i in range(n + 1)]] + [(R * C(a), -st + R * SN(a)) for a in [pi + pi * i / n for i in range(n + 1)]]; m = len(P); rings = []   # 金属の丸棒を曲げた、長円の輪。輪の長さ 1.75、内のり 1.29
-    for i in range(m): a, b = P[i - 1], P[(i + 1) % m]; tx, ty = b[0] - a[0], b[1] - a[1]; q = math.hypot(tx, ty); nx, ny = ty / q, -tx / q; rings.append([(P[i][0] + nx * th * C(v), P[i][1] + ny * th * C(v), th * SN(v)) for v in [2 * pi * (k + .5) / 7 for k in range(7)]])
+    l = Part("c_link"); R, th, st = .3, .115, .46; n = 5; P = [(st * 0 + R * C(a), st + R * SN(a)) for a in [pi * i / n for i in range(n + 1)]] + [(R * C(a), -st + R * SN(a)) for a in [pi + pi * i / n for i in range(n + 1)]]; m = len(P); rings = []   # 金属の丸棒を曲げた、長円の輪。輪の長さ 1.75、内のり 1.29
+    for i in range(m): a, b = P[i - 1], P[(i + 1) % m]; tx, ty = b[0] - a[0], b[1] - a[1]; q = math.hypot(tx, ty); nx, ny = ty / q, -tx / q; rings.append([(P[i][0] + nx * th * C(v), P[i][1] + ny * th * C(v), th * SN(v)) for v in [2 * pi * (k + .5) / 6 for k in range(6)]])
     l.loft(rings + [rings[0]], "steel", cap=False); l.box(.1, .5, .13, "dark", at(0, 0, 0), .02)   # 真ん中の支え（錨の鎖と同じ）
     g = Part("c_gear"); g.lathe([(.35, -.17), (2.1, -.17), (2.2, -.1), (2.2, .1), (2.1, .17), (.35, .17)], "dark", n=40); g.lathe([(.2, -.42), (.62, -.42), (.7, -.34), (.7, .34), (.62, .42), (.2, .42)], "steel", n=28)
     for i in range(14): M = Matrix.Rotation(i * 2 * pi / 14, 4, "Z"); g.box(.78, .5, .3, "steel", M @ at(2.42, 0, 0), .07); i % 2 or g.box(1.1, .3, .52, "navy", M @ at(1.35, 0, 0), .06)
@@ -389,5 +389,29 @@ def chain():   # v12：8 の字の鎖と金具。長さの向き（鎖が進む�
     o = Part("hoop"); o.box(S, .62, .22, "dark", at(0, 0, .13), .05); o.box(S, .34, .3, "yellow", at(0, 0, .38), .06); o.box(S, .44, .08, "steel", at(0, 0, .55), .02); [o.loft([[(x - .17, -.16, .56), (x + .17, -.16, .56), (x + .17, .16, .56), (x - .17, .16, .56)], [(x - .03, -.03, .95), (x + .03, -.03, .95), (x + .03, .03, .95), (x - .03, .03, .95)]], "steel") for x in (-.96, -.48, 0, .48, .96)]; [o.lathe([(.12, -.3), (.2, -.3), (.2, .3), (.12, .3)], "steel", at(x, 0, .16, ax="y"), 14) for x in (-.8, .8)]
     og = Part("hoop__glow"); [og.box(S, .03, .12, "glow", at(0, f * .18, .4)) for f in (-1, 1)]; [og.box(.12, .12, .1, "glow", at(x, 0, .62)) for x in (-.72, -.24, .24, .72)]
     finish("chain", [l, g, t, b, p, k, u, *pl, w, r, o], [bg, kg, ug, og], 1024)
-names = sys.argv[sys.argv.index("--") + 1:] or ["drill", "hatch", "roller", "sled", "saw", "hammer", "spears", "tile", "props", "robot", "wall", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails", "haul", "gates", "claw", "horn", "wire", "chain"]
+def plate():   # v12 月の工場：床板。上＝粉の塗装と磨いた縁、間＝黒いゴム、下＝受け金具。対角の 2 か所だけ留め具。踏む高さは tile と同じ
+    p = Part("m_tile"); Q = lambda a, c, z: [(a - c, -a, z), (a, -a + c, z), (a, a - c, z), (a - c, a, z), (-a + c, a, z), (-a, a - c, z), (-a, -a + c, z), (-a + c, -a, z)]
+    p.loft([Q(1.13, .108, -.5), Q(1.152, .108, -.46), Q(1.152, .108, -.24), Q(1.12, .1, -.22)], "cast"); p.loft([Q(1.08, .1, -.24), Q(1.08, .1, -.06)], "rubber", cap=False); p.loft([Q(1.12, .1, -.08), Q(1.152, .108, -.06), Q(1.152, .108, .015), Q(1.138, .104, .042), Q(1.105, .098, .056), Q(1.075, .094, .056)], "edge", cap=False)
+    p.loft([Q(1.075, .094, .056), Q(1.068, .092, .046), Q(.945, .08, .046), Q(.935, .078, .036), Q(.92, .076, .036)], "powder", cap=False); p.loft([Q(.92, .076, .036), Q(.905, .074, .05), Q(.01, .001, .05)], "grip")
+    for q in (-1, 1): M = at(q * .77, q * .77, .05, rz=pi / 4); p.box(.44, .25, .02, "rubber", M, .05); p.box(.34, .15, .03, "edge", M, .04); p.cyl(.05, .012, "edge", at(q * .8, -q * .8, .048), 10)
+    g = Part("m_tile__glow"); [g.box(.34, .03, .012, "glow", at(0, q * 1.006, .052)) for q in (-1, 1)]; [g.box(.03, .34, .012, "glow", at(q * 1.006, 0, .052)) for q in (-1, 1)]; finish("plate", [p], [g], 1024)
+def rail():   # v12 月の工場：車両（3×7 マス）・橋脚・月の骨組みの梁
+    c = Part("m_car"); W, L = S * 3, S * 7
+    for x in (-1, 1):
+        X = x * (W / 2 + .02); c.box(.3, L + .06, .22, "edge", at(X, 0, -.17), .06); c.box(.24, L, 1.3, "cast", at(X - x * .06, 0, -.86), .05)
+        for y in (-5.62, 0, 5.62):   # 厚い白い装甲。間に奥まった黒いすき間
+            c.prism([(-2.42, -.34), (2.42, -.34), (2.5, -.42), (2.5, -1.02), (2.2, -1.36), (-2.2, -1.36), (-2.5, -1.02), (-2.5, -.42)], .3, "shell", at(X + x * .1, y, 0, ax="z") @ Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))); c.box(.34, .05, .8, "rubber", at(X + x * .1, y + 1.15, -.8)); c.box(.36, .5, .1, "edge", at(X + x * .1, y - 1.5, -1.14), .02); [c.cyl(.05, .03, "edge", at(X + x * .25, y + q, -.52, ax="x" if x > 0 else "x"), 8) for q in (-2.2, 2.2)]
+        for y in (-2.81, 2.81): c.box(.3, .5, .95, "cast", at(X, y, -.8), .05); [c.lathe([(.07, -.42), (.07, .42)], "edge", at(X + x * .16, y + q, -.8), 10) for q in (-.12, .12)]
+        for y in (-6.3, -4.6, 4.6, 6.3): c.lathe([(.12, -.24), (.46, -.24), (.58, -.18), (.58, -.1), (.5, -.04), (.5, .1), (.4, .12), (.34, .04), (.2, .04), (.17, .16), (.08, .18)], "edge", at(x * 3.52, y, -1.52, ax="x") @ Matrix.Rotation(0 if x > 0 else pi, 4, "X"), 24)
+        for y in (-5.45, 5.45): c.box(.24, 2.5, .3, "cast", at(x * 3.6, y, -1.56), .07); [c.lathe([(.13, 0), (.15, .04), (.15, .1), (.13, .14)], "edge", at(x * 3.68, y + q, -1.46 + k * .13), 12, False) for q in (-.52, .52) for k in range(3)]
+    for y in (-1, 1):
+        Y = y * (L / 2 + .03); c.box(W + .2, .3, 1.35, "cast", at(0, Y, -.83), .06); [c.box(2.1, .22, .8, "shell", at(x * 2.35, Y + y * .12, -.72), .1) for x in (-1, 1)]; c.box(W + .3, .34, .2, "edge", at(0, Y, -.17), .05); c.box(1.5, .5, .6, "cast", at(0, y * (L / 2 + .16), -1.2), .08); c.box(.5, .9, .42, "edge", at(0, y * (L / 2 + .6), -1.32), .08); c.box(.95, .3, .6, "cast", at(.12, y * (L / 2 + 1.0), -1.32), .09); [c.box(.2, .3, .9, "rubber", at(x * 1.05, Y + y * .1, -.75), .04) for x in (-1, 1)]
+    for y in range(-3, 4): c.box(W, .3, .3, "cast", at(0, y * S + S / 2, -.62), .04)
+    c.box(W - .2, L - .2, .12, "rubber", at(0, 0, -1.4))
+    p = Part("m_pier"); p.box(58, 2.0, 1.1, "cast", at(0, 0, -.55), .25); p.box(56, 1.5, .5, "cast", at(0, 0, -1.3), .1)   # 線路を受ける横の梁と、外へ張り出す 2 本の脚
+    for x in (-1, 1): p.loft([[(x * 30 + a * 1.4, b * 1.5, .4) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(x * 31 + a * 1.7, b * 1.8, -14) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(x * 33 + a * 2.6, b * 2.6, -60) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]], "cast"); p.box(3.6, 3.8, 1.2, "shell", at(x * 30, 0, .7), .3); p.box(.5, 1.7, 9, "cast", at(x * 25.6, 0, -4.4, ry=x * .75), .1); [p.box(3.9, 4.1, .5, "edge", at(x * (31 + k * .5), 0, -9 - k * 9), .1) for k in range(4)]
+    [p.box(1.1, 2.1, 1.3, "edge", at((k - 2) * S * 4 + q * 3.45, 0, -.3), .1) for k in range(5) for q in (-1, 1)]
+    b = Part("m_truss"); b.box(1, .5, .12, "cast", at(0, 0, .5)); b.box(1, .5, .12, "cast", at(0, 0, -.5)); b.box(1, .14, 1, "cast")   # 長さ 1 の梁（伸ばして使う）
+    finish("train12", [c, p, b], [], 1024)
+names = sys.argv[sys.argv.index("--") + 1:] or ["drill", "hatch", "roller", "sled", "saw", "hammer", "spears", "tile", "props", "robot", "wall", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails", "haul", "gates", "claw", "horn", "wire", "chain", "plate", "rail"]
 for n in names: reset(); globals()[n]()

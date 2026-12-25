@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 const URLS = import.meta.glob(["./assets/*.{webp,glb}", "!./assets/{gates,horn,wire}*", "../v10/assets/*.webp", "!../v10/assets/{claw,gates}*", "../v9/assets/*.webp", "../v7/assets/{yard,power}*.webp", "../v6/assets/*.webp", "../v5/assets/*.webp", "../v4/assets/*.webp", "!../v4/assets/saw*"], { eager: true, query: "?url", import: "default" }), url = (f) => URLS["./assets/" + f] || URLS["../v10/assets/" + f] || URLS["../v9/assets/" + f] || URLS["../v7/assets/" + f] || URLS["../v6/assets/" + f] || URLS["../v5/assets/" + f] || URLS["../v4/assets/" + f];   // 前の版と同じ物は、前の置き場から読む
-export const SETS = ["drill", "hatch", "roller", "sled", "wall", "hammer", "spears", "tile", "props", "robot", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails", "haul", "chain"];
+export const SETS = ["drill", "hatch", "roller", "sled", "wall", "hammer", "spears", "tile", "props", "robot", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails", "haul", "chain", "plate", "train12"];
 const tl = new THREE.TextureLoader(), gl = new GLTFLoader(), tex = async (f, srgb) => { const t = await tl.loadAsync(url(f)); t.flipY = false; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
 export async function loadKit(onStep = () => {}) {
   const K = { parts: {}, mats: {} }; let n = 0; K.rubber = await tex("rubber.webp", true);   // 工場のベルトのゴム（ambientCG Rubber004、CC0）
@@ -12,6 +12,8 @@ export async function loadKit(onStep = () => {}) {
     const mat = (K.mats[s] = new THREE.MeshStandardMaterial({ map: c, normalMap: m, roughnessMap: o, metalnessMap: o, aoMap: o, metalness: 1, roughness: 1, envMapIntensity: 1.15 }));
     g.scene.updateMatrixWorld(true); g.scene.traverse((q) => { if (q.isMesh) K.parts[q.name] = { geo: q.geometry, pos: q.getWorldPosition(new THREE.Vector3()), set: s, glow: q.name.endsWith("__glow"), mat }; }); onStep(++n / SETS.length);
   }));
+  // 月（moon.py が作った形と表面）
+  const T = ["moon_c", "moon_n", "moonrock_c", "moonrock_n", "moonwall_c", "moonwall_e"], [g, ...L] = await Promise.all([gl.loadAsync(url("moon.glb")), ...T.map((f) => tex(f + ".webp", /_[ce]$/.test(f)))]); K.moon = { geo: {}, tex: Object.fromEntries(T.map((f, k) => [f, L[k]])) }; g.scene.traverse((q) => { if (q.isMesh) K.moon.geo[q.name] = q.geometry; });
   return K;
 }
 export const glowMat = (color, k = 2.2) => { const m = new THREE.MeshBasicMaterial({ color, fog: false }); m.color.multiplyScalar(k); return m; };   // 1 を超える明るさは、にじむ光（bloom）になる

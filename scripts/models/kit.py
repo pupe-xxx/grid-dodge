@@ -39,6 +39,7 @@ class Part:
         me.set_sharp_from_angle(angle=math.radians(38 if s.name.split("_")[0] in ("head", "torso", "arm", "fore", "thigh", "shin") else 28)); return o   # 段の浅い板は、大きい角度だと全体が盛り上がって見える
 # ---- 表面：写真の色・ざらつき・凹凸に、角のこすれと、すき間の汚れを足す
 PAINT = {"white": (.6, .65, .7), "red": (.62, .035, .05), "yellow": (.86, .5, .02), "orange": (.8, .2, .02), "violet": (.24, .1, .62), "navy": (.03, .07, .14), "green": (.05, .5, .25)}
+MOON = {"powder": ("PaintedMetal004", (.15, .156, .17), 0, .58, .72), "grip": ("Metal046B", (.125, .131, .143), 0, .62, .76), "edge": ("Metal062C", (.62, .635, .66), 1, .3, .44), "rubber": ("Metal046B", (.018, .018, .02), 0, .76, .9), "shell": ("PaintedMetal004", (.66, .655, .63), 0, .42, .58), "cast": ("Metal046B", (.07, .073, .08), .4, .55, .75)}   # 粉の塗装・滑り止めの面・磨いた縁・ゴム・白い装甲・鋳物
 IMG = {}
 def img(a, k, data=True):
     f = f"{TEX}/{a}/{a}_1K-JPG_{k}.jpg"
@@ -74,7 +75,9 @@ def material(name):
     edge = math_("MULTIPLY", math_("SUBTRACT", 1.0, dot.outputs["Value"]), 9.0); wear = math_("MULTIPLY", math_("SUBTRACT", math_("ADD", edge, math_("MULTIPLY", ns.outputs[0], .9)), .95), 5.0)   # 角ほど、まだらに地の金属が出る
     ao = nd("ShaderNodeAmbientOcclusion", samples=16); ao.inputs["Distance"].default_value = .45; dirt = math_("POWER", ao.outputs["AO"], 1.5)
     rough = ph(base, "Roughness"); steel = ph("Metal062C", "Color", data=False)
-    if paint:
+    if name in MOON:   # 傷は角とくぼみだけ。広い面は静かに
+        b2, c, mt, lo, hi = MOON[name]; r3 = ph(b2, "Roughness"); w2 = math_("MULTIPLY", wear, 0.0 if name == "rubber" else .55); col = mix(w2, mix(.12, tuple(c), ph(b2, "Color", data=False)) if mt < 1 else mix(.3, tuple(c), steel), (.5, .51, .53)); metal = math_("MAXIMUM", float(mt), w2); ro = math_("ADD", math_("MULTIPLY", r3, hi - lo), lo); base = b2
+    elif paint:
         chip = math_("MULTIPLY", ph(base, "Metalness"), .8); bare = math_("MAXIMUM", chip, wear); c = PAINT.get(name)
         if name == "hazard":
             w = nd("ShaderNodeSeparateXYZ"); L.new(co, w.inputs[0]); s = math_("ADD", w.outputs[0], math_("ADD", w.outputs[2], w.outputs[1], clamp=False), clamp=False); c = mix(math_("GREATER_THAN", math_("FRACT", math_("MULTIPLY", s, 2.4, clamp=False)), .5), PAINT["yellow"], (.012, .013, .016))
