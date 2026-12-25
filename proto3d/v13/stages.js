@@ -7,7 +7,7 @@ export const GOAL = {
   collect: { name: "かけらを集める", text: "緑のかけらを集める。すき間は跳んで越える", unit: "かけら" }, light: { name: "マスを光らせる", text: "緑の印のマスを、全部踏んで光らせる", unit: "マス" },
   pads: { name: "装置を動かす", text: "緑の装置の上に、合わせて 2 秒ずつ立つ", unit: "装置" }, carry: { name: "電池を運ぶ", text: "電池を 1 つずつ、緑の台へ運ぶ", unit: "電池" },
   shoot: { name: "真ん中の機械を壊す", text: "床が後ろから削れていく。止まらずに回り、電池を拾って砲台へ", unit: "命中" },
-  loops: { name: "8 の字を往復", text: "緑の門を順に抜け、8 の字を往復しよう", unit: "門" },
+  loops: { name: "8 の字を往復", text: "行きは 4 つ、折り返して 2 つ。緑の門を順に抜けよう", unit: "門" },
   relay: { name: "岸の奥の装置を点ける", text: "緑に光る装置を、橋で渡りながら 4 つ点ける", unit: "装置" },
   lamps: { name: "6 つの面を光らせる", text: "緑のマスを全部踏んで光らせる", unit: "マス" },
 };
@@ -61,12 +61,12 @@ export function load(kind, k = 0) {
   return { sf, solid, L };
 }
 const item = (c, high = false) => ({ c, high, done: false, p: 0 });
-// 目標の一覧。cells＝どれを踏んでもよいマス。loops は 8 の字を 1 筆で往復する門（行き 4・帰り 4。順番どおり）、relay は岸から岸へ渡った回数（game.js が数える）
+// 目標の一覧。cells＝どれを踏んでもよいマス。loops は 8 の字の門（行き 4・折り返して 2。順番どおり）、relay は岸から岸へ渡った回数（game.js が数える）
 export function goals(kind, k, L, sf, r = rng(1, 20)) {   // [目標の種類, 目標の一覧, 台]
   const C = (G) => G.map(([i, j]) => sf.c(0, i, j));
   if (kind === "flat") { const g = MAPS[k].goal, q = { collect: "oO", light: "L", pads: "P", carry: "C" }[g]; return [g, [...q].flatMap((ch) => (L[ch] || []).map((c) => item(c, ch === "O"))), L.D ? L.D[0] : -1]; }
   if (kind === "ring") return ["shoot", [0, 1, 2].map(() => item(-1)), -1];
-  if (kind === "eight") { const F = GATES.flat(), one = (k, leg) => { const G = F[k], d = GDIR[k] ^ leg, at = (n) => C(G.map(([x, y]) => [x + DX[d] * n, y + DY[d] * n])); return { ...item(C(G)[1]), k, leg, cells: C(G), d, st: 0, x: G[1][0] + 0.5, y: G[1][1] + 0.5, front: at(-2), exit: at(1) }; }; return ["loops", [...[0, 1, 2, 3].map((k) => one(k, 0)), ...[3, 2, 1, 0].map((k) => one(k, 1))], -1]; }   // 行きの 4 門、帰りの 4 門（逆の順・逆の向き）。front＝入口の手前、exit＝出口。st＝1 なら、正しい入口から入った
+  if (kind === "eight") { const F = GATES.flat(), one = (k, leg) => { const G = F[k], d = GDIR[k] ^ leg, at = (n) => C(G.map(([x, y]) => [x + DX[d] * n, y + DY[d] * n])); return { ...item(C(G)[1]), k, leg, cells: C(G), d, st: 0, x: G[1][0] + 0.5, y: G[1][1] + 0.5, front: at(-2), exit: at(1) }; }; return ["loops", [...[0, 1, 2, 3].map((k) => one(k, 0)), ...[3, 2].map((k) => one(k, 1))], -1]; }   // 行きの 4 門、帰りの 2 門（逆の順・逆の向き。往復 8 門は「長い」：本人 12-25）。front＝入口の手前、exit＝出口。st＝1 なら、正しい入口から入った
   if (kind === "bridge") return ["relay", deviceOrder(r).map((n) => { const [s, k] = DEVICE[n]; return { ...item(sf.c(0, s ? BANK[0] - 1 : 0, 2 + k * 5)), side: s, n }; }), -1];
   if (kind === "flow") return ["collect", [...Array(FLOW.n).keys()].map((b) => item(sf.c(0, b ? (b % 2 ? 3 : 7) : 4, 4 + b * 3))), -1];
   if (kind === "cars") return ["light", [[1, 1, 3], [2, 1, 1], [2, 1, 5], [3, 1, 1], [3, 1, 5], [4, 1, 1], [4, 1, 5]].map(([k, i, r]) => item(sf.N + k * sf.dn + r * CARS.w + i)), -1];
@@ -74,3 +74,10 @@ export function goals(kind, k, L, sf, r = rng(1, 20)) {   // [目標の種類, �
 }
 // 順番：始めの 7 つで全部の形を見せ、その後も広い床をはさみながら回す
 export const RUN = [["flat", 0], ["flow", 0], ["ring", 0], ["eight", 0], ["bridge", 0], ["cars", 0], ["cube", 0], ["flat", 2], ["ring", 0], ["flow", 0], ["eight", 0], ["flat", 3], ["cars", 0], ["bridge", 0], ["flat", 1], ["cube", 0], ["flat", 4], ["flow", 0], ["eight", 0], ["flat", 5], ["cars", 0], ["ring", 0], ["flat", 6], ["bridge", 0], ["cube", 0], ["flat", 7]];
+// ---- 遊び方ごとの床の並び（設計 v13 の 2・7）
+const KINDS = ["flat", "flow", "ring", "eight", "bridge", "cars", "cube"], apart = (L) => L.every((k, i) => !i || !((k === "eight" && L[i - 1] === "bridge") || (k === "bridge" && L[i - 1] === "eight")));   // 往復する 2 つの床は続けない
+const flatMap = (r, not) => r.pick(MAPS.map((m, k) => [m.goal, k]).filter(([g]) => g !== not))[1], withMap = (r, L, not) => L.map((k) => [k, k === "flat" ? flatMap(r, not) : 0]);
+// 試合：7 つを 1 回ずつ。始めは広い床か工場、終わりはサイコロかドーナツ、間はくじ。初めての試合だけ、広い床の「かけら集め」から
+export function drawMatch(r, first = false, not = "") { for (;;) { const a = first ? "flat" : r.pick(["flat", "flow"]), z = r.pick(["cube", "ring"]), L = [a, ...r.shuffle(KINDS.filter((k) => k !== a && k !== z)), z]; if (!apart(L)) continue; const R = withMap(r, L, not); if (first) R[0][1] = 0; return R; } }
+// サバイバル：7 つを一巡するごとに引き直す。境目でも同じ床を続けない
+export function drawBag(r, prev = "") { for (;;) { const L = r.shuffle(KINDS); if (L[0] !== prev && apart([prev, ...L])) return withMap(r, L, ""); } }

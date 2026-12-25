@@ -1,37 +1,39 @@
 // 続けて遊ぶ計算だけ（画面も音も知らない）。step() を毎秒 60 回呼ぶ。起きた事は out に積む
-import { DT, SPEED, HP, INVUL, EDGE, AIR, PEAK, BUFFER, DUCK_IN, DUCK_SPEED, GRACE, T, PLAN, MUZZLE, PAD_TIME, BREATH, HIGH_ITEM, SLIDE, SINK_WARN, RISE, SHIFT, SWAP, COMBO, ORDER, ROLE, DECKCARDS, SECT, LANES, CUBE, WARN, MINWARN, TWOWAY, CEIL, DECK, SHAKE, FLOW, CARS, TURN_WARN, TURN_REST, WIDER, pace, beat } from "./rules.js";
+import { DT, SPEED, HP, INVUL, EDGE, AIR, PEAK, BUFFER, DUCK_IN, DUCK_SPEED, GRACE, T, PLAN, MUZZLE, PAD_TIME, BREATH, HIGH_ITEM, SLIDE, SINK_WARN, RISE, SHIFT, SWAP, COMBO, ORDER, ROLE, DECKCARDS, SECT, LANES, CUBE, WARN, MINWARN, TWOWAY, CEIL, DECK, SHAKE, FLOW, CARS, TURN_WARN, TURN_REST, WIDER, LEVEL, MATCH, SURV, DOWN, BACK_INV, pace, paceAt, rankP, beat } from "./rules.js";
 import { rng } from "./rng.js";
 import { Floor } from "./floor.js";
 import { makeAttack, touches, plan } from "./danger.js";
 import { DX, DY, deckStart, carStart } from "./surface.js";
-import { load, goals, GOAL, GOALX, RUN, HALLS, HUB, GATEKIND, GATEMODE, GATE_S, LOOP, routeAt, routeS } from "./stages.js";
+import { load, goals, GOAL, GOALX, RUN, HALLS, HUB, GATEKIND, GATEMODE, GATE_S, LOOP, routeAt, routeS, drawBag } from "./stages.js";
 import { follow, act } from "./pilot.js";
 const CARDS = { eight: ["gate", "gate", "gate", "gate", "gate", "path", "path", "path", "here", "here"], flow: ["here", "path", "path", "path", "path", "gate", "gate", "gate"], cars: ["here", "here", "path", "path", "path", "gate", "gate", "gate"], cube: ["here", "here", "path", "path", "path", "gate", "gate", "gate", "gate"] };   // 床ごとの、攻撃の役割の割合
-const FALL = 0.6, HOLE = 13, mod = (a, n) => ((a % n) + n) % n, cp = (p) => ({ f: p.f, x: p.x, y: p.y }), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const BAR1 = ["low", "high", "wave"], FALL = 0.6, HOLE = 13, mod = (a, n) => ((a % n) + n) % n, cp = (p) => ({ f: p.f, x: p.x, y: p.y }), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export class Game {
   // lv＝こなした数から始める、at＝順番の何番目から、level＝難しさ、endless＝当たっても終わらず、16 秒ごとに次へ、tough＝当たっても終わらない
-  constructor({ seed = 1, lv = 0, at = 0, level = 1, endless = false, stay = false, tough = false } = {}) {
-    Object.assign(this, { seed, lv, level, endless, stay, tough, r: rng(seed, 10), n: 0, t: 0, vx: 0, vy: 0, mx: 0, my: 0, cx: 0, cy: 0, dv: 0, z: 0, air: 0, want: 0, duck: 0, fall: 0, hp: HP, inv: 0, inp: [0, 0], keep: null, leap: -1, attacks: [], fixed: [], out: [], log: [], state: "play", id: 0, plot: null, cards: [], lastRole: "", hold: null, noPick: 0, on: null, trans: null, ft: 0, spin: 0, floorKind: null, barN: 0, pathN: 0 });
+  constructor({ seed = 1, lv = 0, at = 0, level = 1, endless = false, stay = false, tough = false, rule = "", route = null, rank = 1, only = "" } = {}) {   // rule＝match（試合）・surv（サバイバル）・drill（練習）。route＝床の並び、rank＝サバイバルの段、only＝練習で出す攻撃（none＝出さない）
+    Object.assign(this, { seed, lv, level, endless, stay, tough, r: rng(seed, 10), n: 0, t: 0, vx: 0, vy: 0, mx: 0, my: 0, cx: 0, cy: 0, dv: 0, z: 0, air: 0, want: 0, duck: 0, fall: 0, hp: HP, inv: 0, inp: [0, 0], keep: null, leap: -1, attacks: [], fixed: [], out: [], log: [], state: "play", id: 0, plot: null, cards: [], lastRole: "", hold: null, noPick: 0, on: null, trans: null, ft: 0, spin: 0, floorKind: null, barN: 0, pathN: 0, rule, rank, only, clock: 0, down: 0, gauge: 0, prog: 0, floors: [] });
+    this.route = route || (rule === "surv" ? [] : RUN); this.max = rule === "match" ? MATCH.hp[level] : rule === "surv" ? SURV.hp : HP; this.hp = this.max; if (rule === "surv") this.bag = rng(seed, 30);
     this.stat = { hits: 0, falls: 0, hitBy: {}, by: {}, role: {}, floor: {}, skipped: 0, planMs: 0, planN: 0, planSum: 0, missions: [] }; this.run = at; this.enter();
   }
   get cell() { return this.on2(this.p); }
   on2(p) { const q = this.sf.decks ? this.sf.deckCell(p) : -1; return q >= 0 ? q : this.sf.cellOf(p); }   // 動く橋・列車の上なら、その番号
   get tile() { return this.fl.under(this.p, this.t); }
   get left() { return this.goals.filter((q) => !q.done); }
-  get pace() { return pace(this.lv, this.level); }
+  get pace() { return this.rule === "surv" ? paceAt(rankP(this.rank)) : this.rule ? paceAt(LEVEL[this.level][1]) : pace(this.lv, this.level); }
+  spot(n) { const L = this.route; if (this.rule === "surv") while (L.length <= n) L.push(...drawBag(this.bag, L.length ? L[L.length - 1][0] : "")); return L[n % L.length]; }   // n 番目の床
   get kind() { return this.sf.kind; }
   get dead() { return this.goals.length - this.left.length; }
   // ---- 床の入れ替え
   enter() {
-    const [kind, k] = RUN[this.run % RUN.length], L = load(kind, k), sf = (this.sf = L.sf); sf.now = this.t; const t1 = this.t + (this.trans ? SHIFT - SWAP : 0); if (kind === "bridge") deckStart(t1); if (kind === "cars") carStart(t1 + 1); this.marks = L.L; this.fl = new Floor(sf, L.solid); this.gateN = 0; this.land = [...L.solid.keys()].filter((c) => L.solid[c]); this.stage = kind; this.map = k; this.hub = kind === "eight" ? HUB.map(([i, j]) => sf.c(0, i, j)) : []; this.hubD = kind === "eight" ? sf.field(this.hub, (c) => !!L.solid[c]) : null; this.armed = false; this.fixed = kind === "bridge" ? CEIL.map((y, k2) => ({ type: "ceil", y, half: T.ceil.half, id: -1 - k2, at: 0, end: Infinity, cells: [] })) : [];
+    const [kind, k] = this.spot(this.run), L = load(kind, k), sf = (this.sf = L.sf); sf.now = this.t; const t1 = this.t + (this.trans ? SHIFT - SWAP : 0); if (kind === "bridge") deckStart(t1); if (kind === "cars") carStart(t1 + 1); this.marks = L.L; this.fl = new Floor(sf, L.solid); this.gateN = 0; this.land = [...L.solid.keys()].filter((c) => L.solid[c]); this.stage = kind; this.map = k; this.hub = kind === "eight" ? HUB.map(([i, j]) => sf.c(0, i, j)) : []; this.hubD = kind === "eight" ? sf.field(this.hub, (c) => !!L.solid[c]) : null; this.armed = false; this.fixed = kind === "bridge" ? (this.only === "none" ? [] : CEIL).map((y, k2) => ({ type: "ceil", y, half: T.ceil.half, id: -1 - k2, at: 0, end: Infinity, cells: [] })) : [];
     this.p = kind === "ring" ? { f: 0, x: 0.5, y: 2.5 } : kind === "bridge" ? { f: 0, x: DECK.x0 - 1.5, y: 7.5 } : kind === "cars" ? { f: 0, x: 1.5, y: CARS.H / 2 } : kind === "flow" ? { f: 0, x: 4.5, y: 1.5 } : { f: 0, x: sf.W / 2, y: sf.H / 2 }; this.vx = this.vy = this.mx = this.my = this.cx = this.cy = this.dv = this.fx = this.z = this.air = this.duck = 0; this.way = this.keep = null; this.leap = -1; this.safe = this.cell; if (kind === "ring") this.ringInit(); this.begin(); this.out.push({ e: "swap", yaw: ["ring", "bridge", "cars"].includes(kind) ? Math.PI / 2 : 0 });
   }
   begin() {   // 今の床で、次の目標を始める
-    const [g, L, dock] = goals(this.stage, this.map, this.marks, this.sf, rng(this.seed + this.run * 131, 20)); this.goal = g; this.g = { ...GOAL[g], ...GOALX[this.stage] }; this.goals = L; this.dock = dock; this.hold = null; this.mt = this.t; this.mhits = this.stat.hits; this.kinds = 3; this.kt = this.t; this.plot = null; const t = this.t + (this.t ? BREATH * 0.6 : BREATH); this.next = t; this.gateT = -9; this.padT = -9; this.floorAt = t + 3.5; this.ft = 0; this.floorKind = null; this.leg = { from: 0 }; this.landed = 0; this.quake = { n: 0, at: t - 2, dead: 0, due: false }; this.cards = []; const back = this.endless && this.seed % 2 ? 1 : 0; this.loop = g === "loops" ? { leg: back, turnAt: 0, flip: true, s: back * LOOP } : null; if (g === "shoot") this.nextCell(); this.out.push({ e: "mission" });
+    const [g, L, dock] = goals(this.stage, this.map, this.marks, this.sf, rng(this.seed + this.run * 131, 20)); this.goal = g; this.prog = this.t; if (this.rule === "match") this.hp = this.max; this.now = { stage: this.stage, map: this.map, rank: this.rank, t: this.clock, hits: this.stat.hits, falls: this.stat.falls, backs: 0 }; this.g = { ...GOAL[g], ...GOALX[this.stage] }; this.goals = L; this.dock = dock; this.hold = null; this.mt = this.t; this.mhits = this.stat.hits; this.kinds = 3; this.kt = this.t; this.plot = null; const t = this.t + (this.t ? BREATH * 0.6 : BREATH); this.next = t; this.gateT = -9; this.padT = -9; this.floorAt = t + 3.5; this.ft = 0; this.floorKind = null; this.leg = { from: 0 }; this.landed = 0; this.quake = { n: 0, at: t - 2, dead: 0, due: false }; this.cards = []; const back = this.endless && this.seed % 2 ? 1 : 0; this.loop = g === "loops" ? { leg: back, turnAt: 0, flip: true, s: back * LOOP } : null; if (g === "shoot") this.nextCell(); this.out.push({ e: "mission" });
   }
   done() {
-    this.lv++; this.stat.missions.push([this.goal, +(this.t - this.mt).toFixed(1), this.stat.hits - this.mhits]); if (this.hp < HP) { this.hp++; this.out.push({ e: "heal" }); } this.out.push({ e: "done" }); this.attacks = []; this.plot = null; this.on = null; this.hold = null; this.way = this.keep = null;
-    this.trans = { kind: "shift", t0: this.t, dur: SHIFT, from: cp(this.p), sf: this.sf, z: this.z }; this.out.push({ e: "shift", next: RUN[(this.run + 1) % RUN.length][0] });
+    this.lv++; const F = this.now; this.floors.push({ ...F, t: this.clock - F.t, hits: this.stat.hits - this.stat.falls - F.hits + F.falls, falls: this.stat.falls - F.falls }); this.stat.missions.push([this.goal, +(this.t - this.mt).toFixed(1), this.stat.hits - this.mhits]); if (!this.rule && this.hp < HP) { this.hp++; this.out.push({ e: "heal" }); } this.out.push({ e: "done" }); this.attacks = []; this.plot = null; this.on = null; this.hold = null; this.way = this.keep = null; this.down = 0; if (this.rule === "match" && this.run + 1 >= this.route.length) { this.state = "clear"; this.out.push({ e: "allclear" }); return; }
+    this.trans = { kind: "shift", t0: this.t, dur: SHIFT, from: cp(this.p), sf: this.sf, z: this.z }; this.out.push({ e: "shift", next: this.spot(this.run + 1)[0] });
   }
   transStep() {
     const q = this.trans, u = (this.t - q.t0) / q.dur; if (!q.swapped && this.t - q.t0 >= SWAP) { q.swapped = true; this.run++; this.enter(); } if (u >= 1) { this.trans = null; this.mt = this.t; this.next = this.t + 0.7; this.out.push({ e: "land", big: true }); }
@@ -44,12 +46,18 @@ export class Game {
     const a = (2 * Math.PI * dx) / this.sf.arc(this.p.y) / SECT, c = Math.cos(a), s = Math.sin(a), rot = (x, y) => [x * c - y * s, y * c + x * s]; this.sf.step(this.p, dx, dy); this.spin += a; [this.vx, this.vy] = rot(this.vx, this.vy); [this.mx, this.my] = rot(this.mx, this.my); this.inp = rot(...this.inp); if (this.keep) { const [mx, my] = rot(this.keep.mx, this.keep.my); this.keep = { ...this.keep, mx, my }; }
   }
   step(mx = 0, my = 0, jump = false, duck = false) {
-    if (this.state !== "play") return; this.n++; this.t = this.n * DT; this.sf.now = this.t; this.inv = Math.max(0, this.inv - DT); this.noPick = Math.max(0, this.noPick - DT); this.floorStep(); if (this.trans) return this.transStep(); this.inp = [mx, my];
+    if (this.state !== "play") return; this.n++; this.t = this.n * DT; this.sf.now = this.t; this.inv = Math.max(0, this.inv - DT); this.noPick = Math.max(0, this.noPick - DT); this.floorStep(); if (this.trans) return this.transStep(); if (this.rule) this.clock += DT; if (this.down) { if (this.t < this.down) return; this.revive(); } if (this.rule === "surv") this.climb(); this.inp = [mx, my];
     if (this.fall) this.falling(); else this.move(...this.inp, jump, duck); const e = DT / 0.15; this.mx += (this.vx - this.mx) * e; this.my += (this.vy - this.my) * e; this.direct();
     for (const a of this.attacks) { if (!a.fired && this.t >= a.go) { a.fired = true; this.out.push({ e: "go", a }); } if (a.boom && !a.blew && this.t >= a.boom) { a.blew = true; this.out.push({ e: "boom", a }); } if (!this.fall && touches(a, this)) this.hit(a.type, a); }
     for (const a of this.fixed) if (!this.fall && touches(a, this)) this.hit(a.type, a);
     this.attacks = this.attacks.filter((a) => this.t < a.end + 0.8); if (this.state === "play" && !this.fall) this.goalStep(); if (this.endless && !this.stay && !this.trans && this.t - this.mt > 16) this.done();
   }
+  // 体力 0 から戻る：こなした目標も、運んでいる物も残す。8 の字は、つないだ線の続きへ
+  revive() {
+    this.down = 0; if (this.loop) { const q = routeAt(this.loop.s); this.p = { f: 0, x: q.x + this.sf.W / 2, y: q.y + this.sf.H / 2 }; } this.p = this.sf.at(this.near(true)); const q = this.loop && this.gate(); if (q) q.st = 0, q.inn = false;
+    Object.assign(this, { hp: this.max, inv: BACK_INV, fall: 0, air: 0, z: 0, vx: 0, vy: 0, mx: 0, my: 0, dv: 0, fx: 0, want: 0, duck: 0, leap: -1, way: null, keep: null, next: this.t + BREATH, prog: this.t }); this.out.push({ e: "back" }, { e: "revive" });
+  }
+  climb() { if (this.rank >= SURV.max) { this.gauge = 0; return; } if (this.t - this.prog < SURV.idle) this.gauge += DT; if (this.gauge >= SURV.up) { this.gauge -= SURV.up; this.rank++; this.out.push({ e: "rank", up: true }); } }   // サバイバル：進みながら生き残った時間で上がる
   move(mx, my, jump, duck) {
     this.want = jump ? BUFFER : Math.max(0, this.want - DT); if (this.want > 0 && !this.air) { this.air = AIR; this.want = 0; this.out.push({ e: "jump" }); }
     let land = false; if (this.air) { this.air -= DT; if (this.air <= 1e-6) { this.air = 0; land = true; } const u = 1 - this.air / AIR; this.z = this.air ? 4 * PEAK * u * (1 - u) : 0; }
@@ -69,7 +77,7 @@ export class Game {
     const t = this.t, sf = this.sf, p = this.p; if (this.stage === "cars") return sf.N + clamp(Math.floor((p.x + 0.5) / (CARS.w + 1)), 0, CARS.n - 1) * sf.dn + ((CARS.h - 1) / 2) * CARS.w + 1; let b = -1, d = 1e9; for (let c = 0; c < sf.N; c++) { if (!this.fl.solid(c, t)) continue; const q = sf.at(c), ring = sf.kind === "ring"; if (!ring && !this.fl.steady(c, t)) continue; if (this.stage === "bridge" && q.x > sf.W / 2 !== !!this.leg.from) continue; if (this.fl.slides.some((s) => Math.floor(s.row ? q.y : q.x) === s.k)) continue; let l = sf.near(p, q) ? sf.dist(p, q) : 9 + sf.dist({ ...p, f: q.f }, q); if (ring && this.fl.a[c] - t < 4.5) l += 40; if (calm && this.attacks.some((a) => a.cells.some((z) => z.c === c && z.b > t && z.a < t + 1.3))) l += 6; if (l < d) { d = l; b = c; } } return b < 0 ? this.safe : b;
   }
   // ---- 目標
-  finish(q) { q.done = true; this.out.push({ e: "goal", q }); if (!this.left.length) this.done(); }
+  finish(q) { q.done = true; this.prog = this.t; this.out.push({ e: "goal", q }); if (!this.left.length) this.done(); }
   // 今めざせる所の一覧。{ q：目標, c：代表のマス, cells：どれを踏んでもよいマス, kind：形 }
   aims(bot) {
     const sf = this.sf, k = this.goal; if (this.hold) return this.dock >= 0 ? [{ q: this.hold, c: this.dock, cells: [this.dock], kind: "dock" }] : [];
@@ -82,7 +90,7 @@ export class Game {
     return this.left.filter((q) => q.c >= 0).map((q) => ({ q, c: q.c, cells: q.cells || [q.c], kind: k }));
   }
   // 8 の字：次に通る門（この向きの 4 つを抜けたら null＝真ん中へ戻る）と、その先に踏む所の並び
-  gate() { const L = this.loop; return this.goals.slice(L.leg * 4, L.leg * 4 + 4).find((q) => !q.done) || null; }
+  gate() { const L = this.loop; return this.goals.slice(L.leg * 4, L.leg * 4 + 4).find((q) => !q.done) || null; }   // 帰りは 2 つだけ
   get rest() { const L = this.loop; return !!L && L.turnAt > 0 && this.t < L.turnAt + TURN_REST; }   // 折り返しの間は、門の攻撃・輪を回る棒・貨車を新しく出さない
   seq() {
     const L = this.loop, out = [], hub = { q: { c: this.hub[4] }, c: this.hub[4], cells: this.hub, kind: "hub" }, add = (leg) => { for (const q of this.goals.slice(leg * 4, leg * 4 + 4)) if (!q.done) { if (!q.st) out.push({ q, c: q.c, cells: q.front, kind: "gate" }); out.push({ q, c: q.c, cells: q.exit, kind: "gate" }); } out.push(hub); }; add(L.leg); if (!L.leg) add(1); return out;
@@ -96,7 +104,7 @@ export class Game {
       L.leg = 1; L.s = LOOP; L.turnAt = t + TURN_WARN; L.flip = false; this.quake.due = false; this.quake.at = Math.max(this.quake.at, L.turnAt + TURN_REST - SHAKE.eight.min); if (this.plot?.role === "gate") this.plot = null; this.out.push({ e: "turnback" }); return;
     }
     if (!L.flip) return;
-    const u = (p.x - q.x) * DX[q.d] + (p.y - q.y) * DY[q.d], l = q.d >= 2 ? p.x - q.x : p.y - q.y, o = Math.floor(u + 0.5); if (Math.abs(l) > 1.5 || o < -2 || o > 1) q.st = 0; else if (o === -2) q.st = 1; else if (u >= 0.95 && q.st && here) { q.done = true; q.inn = false; L.s = g; this.out.push({ e: "goal", q }); return; }   // 門：手前から入って、出口まで抜けたら済み。裏から入っても数えない
+    const u = (p.x - q.x) * DX[q.d] + (p.y - q.y) * DY[q.d], l = q.d >= 2 ? p.x - q.x : p.y - q.y, o = Math.floor(u + 0.5); if (Math.abs(l) > 1.5 || o < -2 || o > 1) q.st = 0; else if (o === -2) q.st = 1; else if (u >= 0.95 && q.st && here) { q.done = true; q.inn = false; L.s = g; this.prog = t; this.out.push({ e: "goal", q }); if (L.leg && !this.gate()) this.done(); return; }   // 門：手前から入って、出口まで抜けたら済み。裏から入っても数えない
     const inn = !!q.st && o >= -1; if (inn !== !!q.inn) { q.inn = inn; this.out.push({ e: "gate", q }); }
   }
   goalStep() {
@@ -106,15 +114,15 @@ export class Game {
     const q = c < 0 ? null : this.goals.find((g) => !g.done && g.c === c);
     if (k === "shoot") { for (const g of [...this.goals.filter((g) => !g.done && g.c >= 0).slice(0, 1).map((g) => ["c", g]), ...(this.dock >= 0 ? [["dock", this]] : [])]) if (this.fl.a[g[1][g[0]]] - this.t < 1.2) g[1][g[0]] = this.ahead(9); }   // 床が削れてくる前に、先へ移る
     if (q && k === "collect" && (!q.high || this.z > HIGH_ITEM)) return this.finish(q); if (q && (k === "light" || k === "lamps") && !this.air) return this.finish(q);
-    if (q && k === "pads") { if (this.air) return; this.on = q; const b = Math.floor(q.p * 2); q.p += DT; if (Math.floor(q.p * 2) !== b) this.out.push({ e: "tick", q }); if (q.p >= PAD_TIME) this.finish(q); return; }
+    if (q && k === "pads") { if (this.air) return; this.on = q; const b = Math.floor(q.p * 2); q.p += DT; this.prog = this.t; if (Math.floor(q.p * 2) !== b) this.out.push({ e: "tick", q }); if (q.p >= PAD_TIME) this.finish(q); return; }
     if (k !== "carry" && k !== "shoot") return;
-    if (this.hold) { if (c === this.dock) { const h = this.hold; this.hold = null; h.c = c; if (k === "shoot") { this.dock = -1; this.out.push({ e: "shoot", c }); h.done = true; if (this.left.length) this.nextCell(); } this.finish(h); } } else if (q && !this.noPick) { this.hold = q; q.c = -1; this.out.push({ e: "pick", q }); if (k === "shoot") this.dock = this.ahead(6); }
+    if (this.hold) { if (c === this.dock) { const h = this.hold; this.hold = null; h.c = c; if (k === "shoot") { this.dock = -1; this.out.push({ e: "shoot", c }); h.done = true; if (this.left.length) this.nextCell(); } this.finish(h); } } else if (q && !this.noPick) { this.hold = q; this.prog = this.t; q.c = -1; this.out.push({ e: "pick", q }); if (k === "shoot") this.dock = this.ahead(6); }
   }
   ahead(n) { const s = Math.floor(this.p.x), r = this.r; for (let k = 0; k < 60; k++) { const c = this.sf.c(0, mod(s + n + r.int(5), SECT), r.int(LANES)); if (this.fl.solid(c, this.t) && this.fl.a[c] - this.t > 5) return c; } return this.sf.c(0, mod(s + 5, SECT), 2); }
   nextCell() { const q = this.left[0]; if (q) q.c = this.ahead(5); }
   hit(type, a) {
     if (this.inv > 0) return; this.inv = INVUL; this.hp--; this.stat.hits++; this.stat.hitBy[type] = (this.stat.hitBy[type] || 0) + 1; this.log.push([+this.t.toFixed(2), "当", type]); this.out.push({ e: "hit", a, type });
-    if (this.hold && this.goal !== "shoot") { const h = this.hold; h.c = this.near(); this.hold = null; this.noPick = 0.8; this.out.push({ e: "drop", q: h }); } if (this.hp <= 0 && !this.endless && !this.tough) { this.state = "over"; this.out.push({ e: "over" }); }
+    const ko = this.hp <= 0 && !this.endless && !this.tough; if (this.hold && this.goal !== "shoot" && !(ko && this.rule)) { const h = this.hold; h.c = this.near(); this.hold = null; this.noPick = 0.8; this.out.push({ e: "drop", q: h }); } if (ko && this.rule) { this.down = this.t + DOWN; this.now.backs++; this.stat.backs = (this.stat.backs || 0) + 1; this.attacks = []; this.plot = null; this.way = this.keep = null; this.duck = 0; this.out.push({ e: "down" }); if (this.rule === "surv" && this.rank > 1) { this.rank = Math.max(1, this.rank - SURV.drop); this.out.push({ e: "rank", up: false }); } } else if (ko) { this.state = "over"; this.out.push({ e: "over" }); }
   }
   // ---- 床
   ringInit() {   // ドーナツ：割れ目の先から順に、時計回りに削れていく。削れた所は、しばらくすると戻る
@@ -154,7 +162,7 @@ export class Game {
   count(k) { this.stat.floor[k] = (this.stat.floor[k] || 0) + 1; }
   // ---- 攻撃を出す係：役割の札を 1 枚ずつめくり、間をあけて 1 組ずつ出す。1 回に 1 案だけ調べる（重い計算を固めない）
   direct() {
-    if (this.fall || this.n % 3 || this.trans) return; const P = this.pace, t = this.t, O = ORDER[this.stage]; if (this.kinds < O.length && t - this.kt > 7) { this.kt = t; this.kinds++; }
+    if (this.fall || this.down || this.n % 3 || this.trans) return; if (this.only) return this.solo(); const P = this.pace, t = this.t, O = ORDER[this.stage]; if (this.kinds < O.length && t - this.kt > 7) { this.kt = t; this.kinds++; }
     if (!this.rest) { if (this.stage === "eight" && this.train()) return; if (SHAKE[this.stage] && this.shake()) return; }
     if (!this.plot) {
       const pickQ = this.stage === "eight" && t >= this.next - 0.5 ? this.toward() : null; if (pickQ || t >= this.next) { this.plot = pickQ ? { role: "gate", k: 0, q: pickQ } : { role: this.card(), k: 0 }; if (this.rest && this.plot.role === "gate") this.plot.role = "path"; this.next = t + ((WIDER[this.stage] || 1) * (0.8 + 0.4 * this.r())) / (1 / P.every + 1 / P.bar); }
@@ -163,6 +171,13 @@ export class Game {
     }
     const w = this.plot, L = this.candidate(w), k = w.k++, two = !!L && TWOWAY.includes(L[0].type); if (L && L.every((a) => this.fits(a, L)) && !this.crowd(L) && this.accept(this.fl, L, two)) { const grp = ++this.id; for (const a of L) { a.id = ++this.id; a.grp = grp; a.role = w.role; this.attacks.push(a); this.stat.by[a.type] = (this.stat.by[a.type] || 0) + 1; this.out.push({ e: "warn", a, first: a === L[0] }); this.log.push([+t.toFixed(2), a.type]); } this.stat.role[w.role] = (this.stat.role[w.role] || 0) + 1; if (w.gate) this.gateT = t; if (L[0].type === "split") w.q.sp = t; if (w.land) this.gateN = w.land; if (w.ring) this.crossN++; if (L.length > 1) this.next += (L.length - 1) * 0.35; this.plot = null; return; }
     if (w.k >= 13) { this.plot = null; this.stat.skipped++; }
+  }
+  // 練習：決めた 1 種類だけを、3 秒ほどおきに出す。床ごとの物は、いつもの出し方のまま間を詰める
+  solo() {
+    const o = this.only, t = this.t, q = this.quake; if (o === "none" || o === "ceil") return this.keepWay(); this.kinds = 99; if (o === "train") { this.train(); return; }
+    if (["roll", "belt", "lap"].includes(o)) { if (t >= this.next && t - q.at > 4.2) q.due = true; this.shake(); return; }
+    if (!this.plot) { if (o === "split") { const z = t >= this.next ? this.toward() : null; if (z) this.plot = { role: "gate", k: 0, q: z }; } else if (t >= this.next) this.plot = o === "door" ? { role: "gate", k: 0, door: true } : ROLE.here.includes(o) || o === "push" ? { role: "here", k: 0, type: o } : BAR1.includes(o) ? { role: "path", k: 0, type: "bar", bars: [o] } : { role: "path", k: 0, type: o }; if (!this.plot) return this.keepWay(); this.next = t + 2.6 + this.r() * 0.8; }
+    const w = this.plot, L = this.candidate(w); w.k++; if (L && L.every((a) => a.type === o) && L.every((a) => this.fits(a, L)) && this.accept(this.fl, L, TWOWAY.includes(o))) { const grp = ++this.id; for (const a of L) { a.id = ++this.id; a.grp = grp; a.role = w.role; this.attacks.push(a); this.out.push({ e: "warn", a, first: a === L[0] }); } this.stat.by[o] = (this.stat.by[o] || 0) + 1; if (o === "split") w.q.sp = t; this.plot = null; } else if (w.k >= 7) this.plot = null;
   }
   // 8 の字：左右で避け方が違う門へ、今まさに向かっているか（このまま進むと 1.4 秒後に門のすぐ手前に居る）。1 つの門へ出すのは 4 秒に 1 回まで
   toward() { if (this.rest || Math.hypot(this.mx, this.my) < 1.2) return null; const q = this.gate(); if (!q || GATEKIND[q.k] !== "split" || this.t - (q.sp ?? -9) < 4 || this.sf.dist(this.sf.at(q.c), this.p) >= 9) return null; const p = this.foresee().at(1.4), u = (p.x - q.x) * DX[q.d] + (p.y - q.y) * DY[q.d], l = Math.abs(q.d >= 2 ? p.x - q.x : p.y - q.y); return l < 1.5 && u > -5 && u < 0.5 ? q : null; }
@@ -251,7 +266,7 @@ export class Game {
       const e0 = this.rest ? null : this.gate(), L = e0 && (!w.q || w.k > 7 || e0 === w.q) ? [{ q: e0, h: HALLS.find((h) => e0.x > h.x0 && e0.x < h.x1 + 1 && e0.y > h.y0 && e0.y < h.y1 + 1 && !!h.v === e0.d >= 2) }] : []; for (const { q, h } of L) { const n = q.k, type = GATEKIND[n]; if (type === "split" && !w.q) continue; const tr = this.hall(h, q.d ^ 1), near = (s) => { const p = F.at(s); return Math.abs(p.x - q.x) < 3 && Math.abs(p.y - q.y) < 3 ? p : { f: 0, x: -99, y: -99 }; }, m = ((w.k < 4 || type === "split") && this.meet([tr], near, mw(type), sp(type))) || (type !== "split" && this.meet([tr], F.at, mw(type), sp(type))); if (!m) continue; if (type === "split") return [mk(type, { tr: m.tr, gap: 0, nth: 0, warn: m.warn, gate: n, modes: q.leg ? [...GATEMODE[n]].reverse() : GATEMODE[n] })]; const two = P.p > 0.3 && w.k < 4 && r() < 0.6, k2 = type === "low" ? "high" : "low"; return [mk(type, { tr: m.tr, gap: 0, nth: 0, warn: m.warn, gate: n }), ...(two ? [mk(k2, { tr: m.tr, gap: beat(type, k2, P.p) * sp(type), nth: 1, warn: m.warn })] : [])]; } return null; }
     if (this.stage === "flow" && role !== "here" && (w.roll ??= r() < 0.6)) {   // 検品ローラー：ベルト 1 本の上を、流れと逆向きに来る
       const trs = [...Array(FLOW.n).keys()].slice(2).map((b) => this.belt(b)), m = this.meet(trs, F.at, mw("roll"), sp("roll"), MUZZLE, 0.6); if (!m) return null; const b = trs.indexOf(m.tr), L = [b, b - 1, b + 1].filter((k) => trs[k]).slice(0, w.k > 4 ? 1 : 3); return L.map((k) => mk("roll", { tr: trs[k], gap: 0, nth: 0, warn: m.warn })); }
-    if (this.stage === "cars" && role !== "gate" && (role === "here" || r() < 0.4)) {   // 荷押し板：居る車両（か、次に乗る車両）の、近い方の端から出る
+    if (this.stage === "cars" && role !== "gate" && (role === "here" || this.only === "push" || r() < 0.4)) {   // 荷押し板：居る車両（か、次に乗る車両）の、近い方の端から出る
       const warn = mw("push"), p = F.at(warn + 0.5), q = sf.deckCell(F.still ? this.p : { ...p, y: this.p.y }), c = q >= 0 ? q : this.tile; if (c < sf.N) return null; const car = Math.floor((c - sf.N) / sf.dn), row = Math.floor(((c - sf.N) % sf.dn) / CARS.w); return [mk("push", { car, side: w.k % 2 ? (row >= 3 ? 0 : 1) : row >= 3 ? 1 : 0, warn })]; }
     return null;
   }

@@ -29,7 +29,12 @@ export const CARS = { n: 5, w: 3, h: 7, H: 11, amp: 2, v: 1, rest: 0.6 }, FLOW =
 export const SHAKE = { cube: { every: 6.5, min: 4.2 }, eight: { every: 9, min: 5 }, flow: { every: 6.5, min: 4 } };   // サイコロの全部の面に来る攻撃：目標を 1・3・5・7・9 個こなした時と、この秒数ごと。前の回から min 秒はあける
 export const PAD_TIME = 2, BREATH = 1.6, HIGH_ITEM = 0.55, SLIDE = 0.95, SINK_WARN = 1.7, RISE = 0.7, SHIFT = 2.9, SWAP = 1.15, FOLD = 3.2;   // SHIFT＝別の床へ飛ぶ秒数、SWAP＝その途中で床が入れ替わる時、FOLD＝サイコロを組み立てる秒数
 export const LEVEL = [["やさしい", 0], ["ふつう", 0.4], ["むずかしい", 0.8]];   // 「ふつう」の始めが、v5 で目標を 5 つこなした所と同じくらい
-export const pace = (lv, d = 1) => { const p = Math.min(1.15, LEVEL[d][1] + lv / 14), m = (a, b) => a + (b - a) * p; return { p, warn: m(1, 0.76), speed: m(1, 1.25), every: m(2.1, 1.05), bar: m(4.4, 2.6), cap: Math.round(m(2, 5)), floor: m(4.4, 2.8), aim: m(0.5, 0.65), apart: m(0.4, 0.16), spin: m(3.9, 2.7) }; };
+export const pace = (lv, d = 1) => paceAt(Math.min(1.15, LEVEL[d][1] + lv / 14));
+export const paceAt = (p) => { const m = (a, b) => a + (b - a) * p; return { p, warn: m(1, 0.76), speed: m(1, 1.25), every: m(2.1, 1.05), bar: m(4.4, 2.6), cap: Math.round(m(2, 5)), floor: m(4.4, 2.8), aim: m(0.5, 0.65), apart: m(0.4, 0.16), spin: m(3.9, 2.7) }; };
+// 3 つの遊び方（設計 v13）。試合＝7 つの床を 1 回ずつ。難しさは決めたまま、床の始めに全回復、体力 0 でもこなした目標を残して戻る
+// サバイバル＝13 段。目標を進めながら up 秒生き残ると 1 段上がり、体力 0 で drop 段下がる。idle 秒進まないと時計が止まる。床をこなしても回復しない
+export const MATCH = { hp: [7, 6, 5], time: [290, 315, 330], miss: [4, 6, 8] }, SURV = { hp: 5, max: 13, up: 45, idle: 20, drop: 2 }, DOWN = 2, BACK_INV = 2;
+export const rankP = (k) => Math.min(1.15, (k - 1) * 0.1);
 // 棒の組。同じ所から続けて来る。進むと長い組が混ざる。衝撃波はいつも 1 本目で、後ろに黄色い物を続けない（見分けるため）
 export const COMBO = [[["low"], ["high"], ["wave"]], [["low", "high"], ["high", "low"], ["wave", "high"], ["low", "low"]], [["low", "low", "high"], ["high", "low", "low"], ["wave", "high", "high"], ["low", "high", "low", "high"], ["high", "low", "high"], ["wave", "high"]]];
 export const beat = (a, b, tight) => (a === "high" ? (b === "high" ? 0.62 : 0.74) : b === "high" ? 0.8 : 1.02) + (1 - tight) * 0.16;   // 前の棒から次の棒までの秒
@@ -37,4 +42,4 @@ export const beat = (a, b, tight) => (a === "high" ? (b === "high" ? 0.62 : 0.74
 export const ROLE = { here: ["up", "bomb", "down", "sweep"], path: ["drill", "ball", "cutter", "mega"], gate: ["door"] }, DECKCARDS = ["here", "here", "here", "path", "path", "path", "path", "gate", "gate", "gate"];
 // 出てくる順。10 秒ほどで 1 種類ずつ増える
 export const ORDER = { flat: ["drill", "up", "bomb", "door", "cutter", "sweep", "ball", "down", "mega"], ring: ["ball", "up", "door", "drill", "bomb", "down", "cutter"], cube: ["drill", "bomb", "cutter", "door", "sweep", "up", "ball", "down"], eight: ["drill", "bomb", "door", "up", "ball", "cutter", "down"], bridge: ["drill", "bomb", "ball", "up", "down"], flow: ["drill", "bomb", "ball", "up", "down", "cutter"], cars: ["ball", "drill", "mega"] };
-export const NAME = { drill: "ドリル", mega: "大ドリル", ball: "鉄球", low: "とげの棒", high: "くぐる壁", wave: "衝撃波", door: "穴あき壁", split: "左右で違う壁", up: "ハンマー", down: "槍", bomb: "爆弾", cutter: "走る丸のこ", sweep: "回る腕", train: "貨車", ceil: "低い天井", belt: "取り巻く輪", lap: "輪を回る棒", roll: "検品ローラー", push: "荷押し板", fall: "落ちた" };
+export const NAME = { drill: "ドリル", mega: "大ドリル", ball: "鉄球", low: "とげの棒", high: "くぐる壁", wave: "衝撃波", door: "穴あき壁", split: "左右で違う壁", up: "ハンマー", down: "槍", bomb: "爆弾", cutter: "走る丸のこ", sweep: "回る腕", train: "貨車", ceil: "低い天井", belt: "取り巻く輪", lap: "輪を回る棒", roll: "検品ローラー", push: "荷押し板", none: "なし", fall: "落ちた" };
