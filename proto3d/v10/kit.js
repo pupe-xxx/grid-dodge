@@ -5,7 +5,7 @@ const URLS = import.meta.glob(["./assets/*.{webp,glb}", "../v9/assets/*.{webp,gl
 export const SETS = ["drill", "hatch", "roller", "sled", "wall", "hammer", "spears", "tile", "props", "robot", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails", "haul", "gates", "claw"];
 const tl = new THREE.TextureLoader(), gl = new GLTFLoader(), tex = async (f, srgb) => { const t = await tl.loadAsync(url(f)); t.flipY = false; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
 export async function loadKit(onStep = () => {}) {
-  const K = { parts: {}, mats: {} }; let n = 0;
+  const K = { parts: {}, mats: {} }; let n = 0; K.rubber = await tex("rubber.webp", true);   // 工場のベルトのゴム（ambientCG Rubber004、CC0）
   await Promise.all(SETS.map(async (s) => {
     const [g, c, m, o] = await Promise.all([gl.loadAsync(url(s + ".glb")), tex(s + "_c.webp", true), tex(s + "_n.webp"), tex(s + "_o.webp")]);
     const mat = (K.mats[s] = new THREE.MeshStandardMaterial({ map: c, normalMap: m, roughnessMap: o, metalnessMap: o, aoMap: o, metalness: 1, roughness: 1, envMapIntensity: 1.15 }));
