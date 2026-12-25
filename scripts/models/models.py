@@ -328,12 +328,27 @@ def claw():   # v10：六面ばねの 1 マス分。床の丸い継ぎ目・3 �
     r = Part("claw_ring"); m = 18; a0, a1 = -pi / 2 + pi / 3, -pi / 2 + 2 * pi - pi / 3; A = [a0 + (a1 - a0) * i / m for i in range(m + 1)]; r.loft([[(q * C(a), q * SN(a), z) for q, z in ((.74, 0), (.74, .1), (.88, .1), (.88, 0))] for a in A], "dark")
     g = Part("claw_ring__glow")
     for i in range(3): M = Matrix.Rotation(i * 1.75 - 1.75, 4, "Z"); r.box(.36, .22, .08, "steel", M @ at(0, .81, .12), .02); g.loft([[(-.13, .72, .15), (.13, .72, .15), (.13, .9, .15), (-.13, .9, .15)], [(-.08, .7, .34), (.08, .7, .34), (.08, .83, .34), (-.08, .83, .34)], [(-.01, .62, .58), (.01, .62, .58), (.01, .64, .58), (-.01, .64, .58)]], "glow", M)
+    c, cg, t, tg = horn_parts(); finish("claw", [b, k, r, c, t], [g, cg, tg])
+def horn_parts():   # 左右で違う壁の印：棒の端の上向きの爪と、壁の下の下向きの歯
     c = Part("s_claw"); c.box(.5, .6, .24, "dark", at(0, 0, .12), .04); cg = Part("s_claw__glow")
     for x in (-.15, .15): c.loft([[(x - .12, -.2, .2), (x + .12, -.2, .2), (x + .12, .2, .2), (x - .12, .2, .2)], [(x - .11, -.16, .5), (x + .11, -.16, .5), (x + .11, .12, .5), (x - .11, .12, .5)]], "yellow"); cg.loft([[(x - .11, -.16, .5), (x + .11, -.16, .5), (x + .11, .12, .5), (x - .11, .12, .5)], [(x - .015, -.05, .95), (x + .015, -.05, .95), (x + .015, .0, .95), (x - .015, .0, .95)]], "glow")
     t = Part("s_tooth"); tg = Part("s_tooth__glow")
     for f in (-1, 1):
         t.box(S, .06, .14, "dark", at(0, f * .3, 2.2), .02)
         for i in range(5): x = (i - 2) * S / 5; t.prism([(x - .2, 2.16), (x + .2, 2.16), (x + .08, 1.84), (x - .08, 1.84)], .05, "violet", at(0, f * .3, 0, ax="-y")); tg.prism([(x - .08, 1.84), (x + .08, 1.84), (x, 1.6)], .05, "glow", at(0, f * .3, 0, ax="-y"))
-    finish("claw", [b, k, r, c, t], [g, cg, tg])
-names = sys.argv[sys.argv.index("--") + 1:] or ["drill", "hatch", "roller", "sled", "saw", "hammer", "spears", "tile", "props", "robot", "wall", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails", "haul", "gates", "claw"]
+    return c, cg, t, tg
+def horn():   # v11：六面ばねをやめたので、印の 2 つだけを小さなファイルにする
+    c, cg, t, tg = horn_parts(); finish("horn", [c, t], [cg, tg], 512)
+def wire():   # v11：8 の字をつなぐワイヤの部品。継ぎ目（ワイヤの向き＝Y）・角の滑車（寝かせた輪、直径 1.1 マス）・滑車を通路の外から支える腕と柱（+X が外）・門がワイヤを受ける輪。hoop＝サイコロを取り巻く低い輪の 1 マス分（跳ぶ。上の端 .95）
+    j = Part("w_joint"); X = at(0, .42, 0, ax="-y"); j.lathe([(.15, 0), (.24, .04), (.24, .22), (.2, .26), (.2, .58), (.24, .62), (.24, .8), (.15, .84)], "dark", X, 18); [j.box(.12, .3, .1, "steel", Matrix.Rotation(i * pi / 2, 4, "Y") @ at(0, 0, .21), .02) for i in range(4)]
+    jg = Part("w_joint__glow"); jg.lathe([(.21, .29), (.235, .32), (.235, .52), (.21, .55)], "glow", X, 18, False)
+    w = Part("w_sheave"); w.lathe([(.3, -.2), (1.42, -.2), (1.46, -.16), (1.46, -.12), (1.2, -.03), (1.2, .03), (1.46, .12), (1.46, .16), (1.42, .2), (.3, .2)], "steel", n=40); w.lathe([(.2, -.3), (.42, -.3), (.42, .3), (.2, .3)], "dark", n=20); [w.box(.72, .2, .46, "dark", Matrix.Rotation(i * pi / 3, 4, "Z") @ at(.78, 0, 0), .05) for i in range(6)]; [w.bolts(6, .32, "steel", at(0, 0, z), .05, .06) for z in (.29,)]
+    c = Part("w_crane"); c.cyl(.17, 1.5, "steel", at(0, 0, -.45), 16); c.cyl(.36, .16, "dark", at(0, 0, -.5), 18, .03); c.cyl(.34, .3, "navy", at(0, 0, .72), 18, .04)
+    [c.box(8.2, .16, .2, "navy", at(4.1, y, z), .03) for y in (-.24, .24) for z in (.82, 1.42)]; [c.box(.8, .08, .1, "steel", at(.8 + k * .74, y, 1.12, ry=(.68 if k % 2 else -.68)), .01) for k in range(10) for y in (-.24, .24)]; [c.box(.12, .6, .72, "dark", at(x, 0, 1.12), .03) for x in (.3, 4.1, 7.9)]
+    c.box(.62, .72, 13, "navy", at(8.2, 0, -4.6), .08); [c.box(.76, .86, .16, "steel", at(8.2, 0, z), .03) for z in (1.75, -.4, -4.0, -4.3)]; c.box(.7, .8, .5, "yellow", at(8.2, 0, -2.0), .05); c.box(.22, .2, 3.6, "dark", at(7.0, 0, -.35, ry=.72), .03)
+    h = Part("w_hang"); h.lathe([(.36, 0), (.54, 0), (.54, .22), (.36, .22)], "steel", at(0, .11, 0, ax="-y"), 24); h.box(.3, .3, .34, "dark", at(0, 0, .62), .04); [h.cyl(.06, .3, "steel", Matrix.Rotation(a, 4, "Y") @ at(0, 0, .14), 8) for a in (.5, pi / 2 + .5, pi + .5, 1.5 * pi + .5)]
+    o = Part("hoop"); o.box(S, .62, .22, "dark", at(0, 0, .13), .05); o.box(S, .34, .3, "yellow", at(0, 0, .38), .06); o.box(S, .44, .08, "steel", at(0, 0, .55), .02); [o.loft([[(x - .17, -.16, .56), (x + .17, -.16, .56), (x + .17, .16, .56), (x - .17, .16, .56)], [(x - .03, -.03, .95), (x + .03, -.03, .95), (x + .03, .03, .95), (x - .03, .03, .95)]], "steel") for x in (-.96, -.48, 0, .48, .96)]; [o.lathe([(.12, -.3), (.2, -.3), (.2, .3), (.12, .3)], "steel", at(x, 0, .16, ax="y"), 14) for x in (-.8, .8)]
+    og = Part("hoop__glow"); [og.box(S, .03, .12, "glow", at(0, f * .18, .4)) for f in (-1, 1)]; [og.box(.12, .12, .1, "glow", at(x, 0, .62)) for x in (-.72, -.24, .24, .72)]
+    finish("wire", [j, w, c, h, o], [jg, og], 1024)
+names = sys.argv[sys.argv.index("--") + 1:] or ["drill", "hatch", "roller", "sled", "saw", "hammer", "spears", "tile", "props", "robot", "wall", "sweeper", "slab", "ball", "crest", "core", "yard", "power", "works", "rails", "haul", "gates", "claw", "horn", "wire"]
 for n in names: reset(); globals()[n]()
