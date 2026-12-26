@@ -1,5 +1,5 @@
 // 危険な場所と時間の表と、逃げ道の計算。k＝よけ方（full：そのマスから離れる・act：跳ぶかしゃがむ。その間は動かずに居られる）
-import { T, SPEED, MUZZLE, PLAN, BAR, RING, LOW_TOP, RING_TOP, HIGH_BOTTOM, RISE, AIR, WARN, MINWARN, JUMP_GAP, JUMP_DUCK, EIGHT, CEIL, DUCKS } from "./rules.js";
+import { T, SPEED, MUZZLE, PLAN, BAR, RING, LOW_TOP, RING_TOP, HIGH_BOTTOM, RISE, AIR, WARN, MINWARN, JUMP_GAP, JUMP_DUCK, EIGHT, CEIL, DUCKS, FLOW } from "./rules.js";
 
 export const isLane = (a) => a.type === "drill" || a.type === "mega" || a.type === "ball", isBar = (a) => BAR.includes(a.type) || a.type === "door" || a.type === "split";
 export const headAt = (a, t) => (t - a.go) * a.speed - a.muz;   // 進む物の真ん中が、通り道の始めから何マスの所か
@@ -41,7 +41,7 @@ const low = (g, top) => g.z < top, high = (g) => !(g.duck >= 0.99 && g.z < 0.05)
 // 人に当たっているか。進む物は、マスごとの表ではなく、物の本当の位置で見る（見た目と合わせる）
 const k0 = T.train;
 export function touches(a, g) {
-  const t = g.t, sf = g.sf; if (t < a.go && a.type !== "sweep") return false; const c = sf.cellOf(g.p);
+  const t = g.t, sf = g.sf; if (t < a.go && a.type !== "sweep") return false; const c = a.deck ? sf.deckCell(g.p, t) : sf.cellOf(g.p);
   if (a.type === "push") { const q = sf.deckCell(g.p, t); if (q < 0 || Math.floor((q - sf.N) / sf.dn) !== a.car || t > a.end) return false; const D = sf.decks[a.car], y = g.p.y - D.f(t)[0] + D.h / 2, x = a.side ? D.h - y : y; return plateAt(a, t) > 0.05 && x < plateAt(a, t) + 0.12; }
   if (c < 0 || a.type === "down" || a.type === "bomb") return c >= 0 && dangerAt(a, c, t);
   if (a.type === "up") { const d = sf.dist(g.p, sf.at(a.c)); return dangerAt(a, c, t) || (d <= a.r1 && Math.abs(d - ringAt(a, t)) < RING.half && low(g, RING_TOP)); }
@@ -70,8 +70,8 @@ const BIG = 65535, FULL = 1, ACT = 2, RIDE = 4;
 // stay＝そこで待つのは損をしないマス（目標）。score＝終わりに居たい所（小さいほど良い）。two＝始めの動きが違う逃げ道が 2 本以上あるかも調べる（返り値の ways に数）
 export function plan({ sf, t, p, fl, known, score = null, stay = null, min = sf.kind === "ring" ? 3.6 : 0, margin = PLAN.margin, two = false }) {
   const N = sf.N, NN = sf.all, W = sf.W, H = sf.H, d = PLAN.dt, mv0 = Math.round(1 / SPEED / d), mvD = Math.ceil(mv0 * 1.15), ring = sf.kind === "ring", arcs = [...Array(sf.H).keys()].map((j) => (ring ? sf.arc(j + 0.5) : 1)), steps = arcs.map((r) => [Math.max(mv0, Math.ceil((r / SPEED / d) * 1.02)), Math.ceil(Math.max(AIR, (2 * r) / SPEED) / d)]);
-  const flows = sf.flow && [...sf.flow].map((v) => { const s = (x) => Math.ceil((1.03 / x) / d), y = s(Math.sqrt(SPEED * SPEED - v * v)); return [s(SPEED + v), s(SPEED - v), y, y]; });   // 横へ流れる床：向きごとの、1 マス歩くのにかかる刻み
-  const end = Math.min(t + Math.max(min, PLAN.max), Math.max(t + min, ring ? t : fl.last(t), ...known.map((a) => a.end)) + PLAN.rest), n = Math.ceil((end - t) / d) + mv0 + 1, haz = new Uint8Array((n + 1) * NN), atk = new Uint8Array((n + 1) * NN), step = (v) => Math.max(0, Math.min(n + 1, v)), mark = (c, a, b, v, L = haz) => { for (let s = step(Math.floor((a - t) / d)), e = step(Math.ceil((b - t) / d)); s < e; s++) L[s * NN + c] |= v; };
+
+  const end = Math.min(t + Math.max(min, PLAN.max), Math.max(t + min, ring ? t : fl.last(t), ...known.map((a) => a.end)) + PLAN.rest), n = Math.ceil((end - t) / d) + mv0 + 1, haz = new Uint8Array((n + 1) * NN), atk = new Uint8Array((n + 1) * NN), step = (v) => Math.max(0, Math.min(n + 1, v)), fv = FLOW.v, fs = (x) => Math.ceil(1.03 / x / d), fy = fs(Math.sqrt(SPEED * SPEED - fv * fv)), flows = sf.flow && [0, 1, 2, 3].map((f) => [0, 1, 2, 3].map((q) => (q === f ? fs(SPEED + fv) : q === (f ^ 1) ? fs(SPEED - fv) : fy))), belts = flows && [...Array(n + 14).keys()].map((s) => sf.beltAt(t + s * d).d), wf = (c, s, q) => { let m = mv0; for (const e of [belts[s], belts[s + 11]]) if (e >= 0 && sf.onLine(sf.at(c), e)) m = Math.max(m, flows[e][q]); return m; }, mark = (c, a, b, v, L = haz) => { for (let s = step(Math.floor((a - t) / d)), e = step(Math.ceil((b - t) / d)); s < e; s++) L[s * NN + c] |= v; };
   const list = []; for (let c = 0; c < N; c++) { const a = fl.a[c], b = fl.b[c]; if (!(a === -Infinity && b === Infinity)) list.push(c); if (a !== Infinity && b > t) mark(c, a - margin, b + margin, FULL); } for (let c = N; c < NN; c++) list.push(c);
   const ride = []; for (const s of fl.slides) { if (s.t1 <= t) continue; const s0 = Math.floor((s.t0 - t) / d), s1 = Math.ceil((s.t1 - t) / d); for (let q = 0; q < W; q++) { const c = fl.line(s, q); if (!list.includes(c)) list.push(c); for (let k = 0; k <= n; k++) haz[k * NN + c] = 0; if (!s.old[q]) mark(c, -1e9, s.t0, FULL); mark(c, s.t0, s.t1, RIDE); if (!(q > 0 && s.old[q - 1])) mark(c, s.t1, q === 0 && s.wrap ? s.t1 + RISE * 0.6 + margin : 1e9, FULL); if (q < W - 1 && s.old[q]) ride.push([c, fl.line(s, q + 1), s0, s1]); } }
   const riding = new Map(ride.map((r) => [r[0] + "," + r[2], r]));
@@ -95,10 +95,10 @@ export function plan({ sf, t, p, fl, known, score = null, stay = null, min = sf.
           const z2 = z + (e === 0 ? 1 : -1), hp = Math.ceil(AIR / d); if (z2 < 0 || z2 >= DK.length || s + hp > n) continue; const [y0, v0] = by[z][s], r3 = Math.round(y0 + r2 - hm + v0 * AIR - by[z2][s + hp][0] + hm); if (r3 < 0 || r3 >= dh) continue; u = N + z2 * dn + r3 * dw + (e === 0 ? 0 : dw - 1); if (!open((s + hp) * NN + u, w + hop * 2 + 1)) continue; let ok = true; const g0 = Math.max(0, Math.min(H - 1, Math.floor(y0 + r2 - hm))) * W + (e === 0 ? D.x0 + dw : D.x0 - 1); for (let k = 0; ok && k <= hp; k++) if (atk[(s + k) * NN + c] | atk[(s + k) * NN + u] | atk[(s + k) * NN + g0]) ok = false; if (ok) put((s + hp) * NN + u, me, w + hop * 2 + 1); continue;
         } else { m = mvD; if (s + m > n) continue; u = Math.floor(by[z][s + m][0] + r2 - hm) * W + D.x0 + x; } if (s + m > n || !open((s + m) * NN + u, w + hop)) continue; let ok = true; for (let k = 0; ok && k <= m; k++) if ((k <= m / 2 && haz[(s + k) * NN + c]) || (k >= m / 2 && haz[(s + k) * NN + u])) ok = false; if (ok) put((s + m) * NN + u, me, w + hop); } continue;
     }
-    const lane = ring ? steps[Math.floor(c / W)] : steps[0], fw = flows && flows[Math.floor(c / W)];
+    const lane = ring ? steps[Math.floor(c / W)] : steps[0];
     if (DK && DK.length === 1) { const D = DK[0], b1 = by[0], i = c % W, x = i === D.x0 - 1 ? 0 : i === D.x0 + dw ? dw - 1 : -1, y = Math.floor(c / W) + 0.5; if (x >= 0 && s + mvD <= n && Math.abs(y - b1[s + (mvD >> 1)][0]) < 1.3) { const r2 = Math.round(y - b1[s + mvD][0]) + 1; if (r2 >= 0 && r2 < dh) { const e = N + r2 * dw + x; first(x ? 1 : 0); if (open((s + mvD) * NN + e, w + hop)) { let ok = true; for (let k = 0; ok && k <= mvD; k++) if ((k <= mvD / 2 && haz[(s + k) * NN + c]) || (k >= mvD / 2 && haz[(s + k) * NN + e])) ok = false; if (ok) put((s + mvD) * NN + e, me, w + hop); } } } }
     for (let q = 0; q < 4; q++) {
-      const e = nb[c * 4 + q]; if (e < 0) continue; first(q); const mv = fw ? fw[q] : q < 2 ? lane[0] : mv0, hp = q < 2 ? lane[1] : Math.ceil(AIR / d); if (s + mv > n) continue; let u = (s + mv) * NN + e, ok = true;
+      const e = nb[c * 4 + q]; if (e < 0) continue; first(q); const mv = flows ? wf(c, s, q) : q < 2 ? lane[0] : mv0, hp = q < 2 ? lane[1] : Math.ceil(AIR / d); if (s + mv > n) continue; let u = (s + mv) * NN + e, ok = true;
       if (open(u, w + hop)) { for (let k = 0; ok && k <= mv; k++) if ((k <= mv / 2 && haz[(s + k) * NN + c]) || (k >= mv / 2 && haz[(s + k) * NN + e])) ok = false; if (ok) put(u, me, w + hop); }
       if (s + hp > n || !(haz[(s + (hp >> 1)) * NN + e] & FULL) || atk[(s + (hp >> 1)) * NN + e]) continue; const f = nb[e * 4 + nd[c * 4 + q]]; if (f < 0) continue; u = (s + hp) * NN + f; if (!open(u, w + hop * 2 + 1)) continue; ok = true;   // 穴の上を跳ぶ
       for (let k = 0; ok && k <= hp; k++) if (atk[(s + k) * NN + c] | atk[(s + k) * NN + e] | atk[(s + k) * NN + f] || (k <= 4 && haz[(s + k) * NN + c]) || (k >= hp - 6 && haz[(s + k) * NN + f])) ok = false; if (ok) put(u, me, w + hop * 2 + 1);

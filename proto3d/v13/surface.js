@@ -3,9 +3,9 @@
 //   動く橋・列車（decks）は、マスの番号 N から後ろ。床と一緒に動くので、場所は今の時刻 now で決まる。flow＝横へ流れる床の、行ごとの速さ
 // 向き d：0＝+x、1＝-x、2＝+y、3＝-y。x は右、y は奥（ドーナツでは x が時計回りの前、y が外側）
 import * as THREE from "three";
-import { S, FLAT, SECT, LANES, R0, CUBE, DECK, CARS } from "./rules.js";
+import { S, FLAT, SECT, LANES, R0, CUBE, DECK, CARS, FLOW } from "./rules.js";
 export const DX = [1, -1, 0, 0], DY = [0, 0, 1, -1], RIGHT = [3, 2, 0, 1];   // RIGHT[d]＝その向きに進む時の右手の向き
-const ANG = [0, Math.PI, Math.PI / 2, -Math.PI / 2], mod = (a, n) => ((a % n) + n) % n, V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
+const ZERO = [0, 0], ANG = [0, Math.PI, Math.PI / 2, -Math.PI / 2], mod = (a, n) => ((a % n) + n) % n, V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 export const turned = (d, k) => { const x = DX[d], y = DY[d]; const [a, b] = [[x, y], [-y, x], [-x, -y], [y, -x]][mod(k, 4)]; return a > 0.5 ? 0 : a < -0.5 ? 1 : b > 0.5 ? 2 : 3; };   // 左回りに 90 度を k 回
 const quarter = (d, e) => { for (let k = 0; k < 4; k++) if (turned(d, k) === e) return k; return 0; };
 const HINGE = [-1, 0, 1, 2, 3, 2], PARENT = [-1, 0, 0, 0, 0, 3], H2 = Math.PI / 2, sm = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };   // サイコロの、どの面のどの辺でつながるか
@@ -30,7 +30,10 @@ export class Surface {
   ij(c) { const k = c % this.A; return [k % this.W, Math.floor(k / this.W)]; }
   deckOf(c) { return this.decks[Math.floor((c - this.N) / this.dn)]; }
   deckCell(p, t = this.now) { if (this.decks) for (let k = 0; k < this.decks.length; k++) { const D = this.decks[k]; if (p.x < D.x0 || p.x >= D.x0 + D.w) continue; const r = Math.floor(p.y - D.f(t)[0] + D.h / 2); return r < 0 || r >= D.h ? -1 : this.N + k * this.dn + r * D.w + Math.floor(p.x) - D.x0; } return -1; }   // 動く橋・列車のどのマスに居るか
-  flowAt(p) { return this.flow && p.y >= 0 && p.y < this.H ? this.flow[Math.floor(p.y)] : 0; }   // 横へ流れる床の速さ
+  // 十字の工場：動いているのは、縦か横の 1 本だけ。belt＝{ d：今の向き（止まっている間は -1）, next：次の向き, left：次に変わるまでの秒数, since：今の向きになってからの秒数 }
+  beltAt(t) { const L = this.sched; let k = 0; while (k + 1 < L.length && L[k + 1].t <= t) k++; const q = L[k], n = L[k + 1] || { t: Infinity, d: q.d }; return { d: k && t < q.t + FLOW.stop ? -1 : q.d, face: q.d, was: k ? L[k - 1].d : q.d, next: n.d, left: n.t - t, since: t - q.t }; }
+  onLine(p, d) { const v = d < 2 ? p.y : p.x; return v >= FLOW.a && v < FLOW.a + FLOW.w; }   // その場所は、向き d の 1 本の上か
+  flowAt(p, t = this.now) { if (!this.flow) return ZERO; const b = this.beltAt(t); return b.d < 0 || !this.onLine(p, b.d) ? ZERO : [DX[b.d] * FLOW.v, DY[b.d] * FLOW.v]; }   // 流れる床の速さ [x, y]
   // 今の時刻の隣のマス。動く橋・列車の上と、そこへの乗り降りも数える（攻撃の通り道には使わない）
   live(c, d) { if (!this.decks || c < 0) return c < 0 ? -1 : this.nb(c, d); const p = this.at(c); p.x += DX[d]; p.y += DY[d]; const q = this.deckCell(p); return q >= 0 ? q : p.y < 0 || p.y >= this.H ? -1 : this.cellOf(p); }
   ldir(c, d) { return this.decks ? d : this.nd(c, d); }
@@ -89,6 +92,7 @@ export class Surface {
     const rows = [first], dirs = [d], where = new Map(); for (let k = 1; k < len; k++) { const L = rows[k - 1], e = L.map((c) => this.nb(c, dirs[k - 1])); if (e.some((c) => c < 0)) break; dirs.push(this.nd(L[0], dirs[k - 1])); rows.push(e); }
     rows.forEach((L, k) => L.forEach((c, l) => { if (!where.has(c)) where.set(c, [k, l]); })); return { rows, dirs, where, w: first.length, len: rows.length };
   }
+  armRow(d) { const { a, w, n } = FLOW, L = [...Array(w).keys()].map((k) => a + k); return d === 0 ? L.reverse().map((j) => this.c(0, 0, j)) : d === 1 ? L.map((j) => this.c(0, n - 1, j)) : d === 2 ? L.map((i) => this.c(0, i, 0)) : L.reverse().map((i) => this.c(0, i, n - 1)); }   // 十字の工場の、腕の先の 5 マス
   edgeRow(f, d) { const { W, H } = this, n = d < 2 ? H : W; return [...Array(n).keys()].map((l) => (d === 0 ? this.c(f, 0, H - 1 - l) : d === 1 ? this.c(f, W - 1, l) : d === 2 ? this.c(f, l, 0) : this.c(f, W - 1 - l, H - 1))); }
   ringRow(i, d) { return [...Array(LANES).keys()].map((l) => this.c(0, mod(i, SECT), d === 0 ? LANES - 1 - l : l)); }
   on(tr, p) { const c = this.cellOf(p), w = c >= 0 && tr.where.get(c); if (!w) return null; const m = this.at(c), d = tr.dirs[w[0]], r = RIGHT[d], x = (this.kind === "ring" ? mod(p.x, SECT) : p.x) - m.x, y = p.y - m.y; return [w[0] + 0.5 + x * DX[d] + y * DY[d], w[1] + 0.5 + x * DX[r] + y * DY[r]]; }   // 通り道のどこにいるか [進んだ長さ, 左からの幅]
@@ -108,6 +112,8 @@ export class Surface {
     const u = dir > 0 ? s : LAP - s, L = 5, K = (Math.PI / 2) * 1.5, C2 = (cx, cy, a0, w) => { const a = a0 - w / 1.5; return [cx + 1.5 * Math.cos(a), cy + 1.5 * Math.sin(a), Math.sin(a), -Math.cos(a)]; }; let [x, y, vx, vy] = u < L ? [0, 1.5 + u, 0, 1] : u < L + K ? C2(1.5, 6.5, Math.PI, u - L) : u < L * 2 + K ? [1.5 + u - L - K, 8, 1, 0] : u < L * 2 + K * 2 ? C2(6.5, 6.5, Math.PI / 2, u - L * 2 - K) : u < L * 3 + K * 2 ? [8, 6.5 - (u - L * 2 - K * 2), 0, -1] : u < L * 3 + K * 3 ? C2(6.5, 1.5, 0, u - L * 3 - K * 2) : [6.5 - (u - L * 3 - K * 3), 0, -1, 0];
     x = -x; vx = -vx; if (side) [x, y, vx, vy] = [-x, -y, -vx, -vy]; return { x: x + this.W / 2, y: y + this.H / 2, vx: vx * dir, vy: vy * dir };
   }
+  part(tr, lane, w) { const a = Math.max(0, Math.min(tr.w - w, lane - (w >> 1))); return this.track(tr.rows[0].slice(a, a + w), tr.dirs[0], tr.len); }   // 通り道のうち、lane のまわりの w 列だけ
+  opp(f) { return this.closed ? OPP[f] : -1; }
   back(first, d, n) { let L = first, e = d; for (let k = 0; k < n; k++) { const N2 = L.map((c) => this.nb(c, e ^ 1)); if (N2.some((c) => c < 0)) break; e = this.nd(L[0], e ^ 1) ^ 1; L = N2; } return [L, e]; }   // 通り道の始めを n マス手前へ
   // 目標までの歩数（1 マスの穴は越えられる）。床が無いマスには入らない
   field(goal, solid) {
